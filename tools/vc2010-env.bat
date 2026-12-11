@@ -12,7 +12,28 @@ rem cmd parsing and produce bogus "not recognized as an internal command" errors
 rem
 rem Usage: call tools\vc2010-env.bat   then run cl / link normally.
 
-set VC2010=C:\tools\vc2010
+rem VC2010 may name an extracted toolchain root or a Visual Studio 10.0 root.
+if not defined VC2010 (
+    set "VC2010=C:\tools\vc2010"
+    if not exist "C:\tools\vc2010\VC\bin\amd64\cl.exe" if exist "%ProgramFiles(x86)%\Microsoft Visual Studio 10.0\VC\bin\amd64\cl.exe" set "VC2010=%ProgramFiles(x86)%\Microsoft Visual Studio 10.0"
+)
+rem COOP_SDK names Windows SDK 7.1 (Include and Lib\x64), independently of the compiler.
+if not defined COOP_SDK (
+    set "COOP_SDK=%VC2010%\SDK"
+    if not exist "%VC2010%\SDK\Include\Windows.h" if exist "%ProgramFiles(x86)%\Microsoft SDKs\Windows\v7.1\Include\Windows.h" set "COOP_SDK=%ProgramFiles(x86)%\Microsoft SDKs\Windows\v7.1"
+)
+if not exist "%VC2010%\VC\bin\amd64\cl.exe" (
+    echo BUILD FAILED: VS2010 x64 compiler missing. Set VC2010 to its root.
+    exit /b 1
+)
+if not exist "%COOP_SDK%\Include\Windows.h" (
+    echo BUILD FAILED: Windows SDK 7.1 headers missing. Set COOP_SDK to its root.
+    exit /b 1
+)
+if not exist "%COOP_SDK%\Lib\x64\kernel32.lib" (
+    echo BUILD FAILED: Windows SDK 7.1 x64 libraries missing. Set COOP_SDK to its root.
+    exit /b 1
+)
 rem The Ogre 2.0.0-pre and MyGUI headers and import libs are the repo's own copies in
 rem src\coop-plugin\third_party\ogre-mygui (include\ogre, include\mygui, lib; its SOURCE.txt). That path is
 rem relative to THIS file, so a worktree builds its own copy.
@@ -27,11 +48,11 @@ if not defined COOP_BOOST echo vc2010-env: boost_1_60_0 not found - set COOP_BOO
 
 set PATH=%VC2010%\VC\bin\amd64;%VC2010%\VC\bin;%PATH%
 rem NOTE: boost root is boost_1_60_0 (headers are included as <boost/...>), NOT boost_1_60_0\boost.
-set INCLUDE=%VC2010%\VC\include;%VC2010%\SDK\Include;%COOP_OGRE_MYGUI%\include;%COOP_BOOST%
+set INCLUDE=%VC2010%\VC\include;%COOP_SDK%\Include;%COOP_OGRE_MYGUI%\include;%COOP_BOOST%
 rem boost stage\lib: the plugin includes only header-only boost headers (unordered_map/unordered_set and their
 rem support, measured with /showIncludes) and never boost/config/auto_link.hpp, so no boost library is linked.
 rem stage\lib stays on LIB until the owner decides (the headers are not vendored either).
-set LIB=%VC2010%\VC\lib\amd64;%VC2010%\SDK\Lib\x64;%COOP_OGRE_MYGUI%\lib;%COOP_BOOST%\stage\lib
+set LIB=%VC2010%\VC\lib\amd64;%COOP_SDK%\Lib\x64;%COOP_OGRE_MYGUI%\lib;%COOP_BOOST%\stage\lib
 goto :eof
 
 rem findboost <checkout folder>: sets COOP_BOOST when that checkout has reference\boost_1_60_0\boost\ or
