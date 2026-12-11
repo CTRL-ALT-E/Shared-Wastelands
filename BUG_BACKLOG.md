@@ -262,6 +262,7 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 - **Evidence and status:** Audit request + fork PR #1. Partial.
 - **Severity, complexity, dependencies:** P1 / M / N04.
 - **Implementation and suspected cause:** `ui.cpp::PanelFriendPress`, `UiModsRefusalPoll`; `panelstatus.h`, `joinstage.h`, `storegate.h`. The UI has stages and refusal text, but timeouts can hide whether transport, lobby or profile stage failed. The fork adds a stale-friend message.
+- **Confirmed source defect, impact unverified:** `store_main.cpp::AccessRefresh` reaches the end of a `bool` function after a successful first read or refresh, with no return value. The v100 server build emitted C4715. This can make the caller's success decision unreliable on that path. Return success explicitly after publishing the parsed rules, and test first admission, cache hit, rewritten rules and a real file-read failure independently.
 - **Reproduce:** Inject failure at transport connect, access check, profile and load. Also wrong password, version and missing mod.
 - **Implementation and acceptance:** Display safe stage/reason and a next action. Each terminal case gives distinct UI, has no credential disclosure, and returns to a usable join screen.
 

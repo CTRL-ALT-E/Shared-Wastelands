@@ -38,7 +38,7 @@ rem The Ogre 2.0.0-pre and MyGUI headers and import libs are the repo's own copi
 rem src\coop-plugin\third_party\ogre-mygui (include\ogre, include\mygui, lib; its SOURCE.txt). That path is
 rem relative to THIS file, so a worktree builds its own copy.
 for %%I in ("%~dp0..\src\coop-plugin\third_party\ogre-mygui") do set COOP_OGRE_MYGUI=%%~fI
-rem boost 1.60 is the one outside download the build uses (headers; stage\lib, see LIB below).
+rem The client uses Boost 1.60 headers and x64 v100 libraries from stage\lib.
 rem COOP_BOOST names its boost_1_60_0 folder. When it is not set, this file looks for reference\boost_1_60_0, then
 rem reference\<any folder>\boost_1_60_0, in this checkout, then in the main checkout this worktree belongs to
 rem (git's common directory), so a worktree needs no copy of reference\ of its own.
@@ -49,9 +49,8 @@ if not defined COOP_BOOST echo vc2010-env: boost_1_60_0 not found - set COOP_BOO
 set PATH=%VC2010%\VC\bin\amd64;%VC2010%\VC\bin;%PATH%
 rem NOTE: boost root is boost_1_60_0 (headers are included as <boost/...>), NOT boost_1_60_0\boost.
 set INCLUDE=%VC2010%\VC\include;%COOP_SDK%\Include;%COOP_OGRE_MYGUI%\include;%COOP_BOOST%
-rem boost stage\lib: the plugin includes only header-only boost headers (unordered_map/unordered_set and their
-rem support, measured with /showIncludes) and never boost/config/auto_link.hpp, so no boost library is linked.
-rem stage\lib stays on LIB until the owner decides (the headers are not vendored either).
+rem The client's headers can emit /DEFAULTLIB directives for Boost.Thread, System, Chrono and Date_Time.
+rem Build static x64 libraries with the shared release CRT (/MD).
 set LIB=%VC2010%\VC\lib\amd64;%COOP_SDK%\Lib\x64;%COOP_OGRE_MYGUI%\lib;%COOP_BOOST%\stage\lib
 goto :eof
 

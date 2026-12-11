@@ -20,7 +20,7 @@ LAN and direct address connections remain available through the address and port
 
 See [VALIDATION.md](VALIDATION.md) for build results and [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the technical audit and regression priorities.
 
-Build in this separate checkout. The client requires **Visual C++ 2010 x64 / v100** because it accesses Kenshi's C++ objects and standard library ABI. Supply a complete v100 toolchain, **Windows SDK 7.1** headers and x64 libraries, Python 3, PowerShell 7, and **Boost 1.60.0** headers. Ogre/MyGUI headers and import libraries, ENet, MinHook, and the compiled installer/server resources are already in the repository.
+Build in this separate checkout. The client requires **Visual C++ 2010 x64 / v100** because it accesses Kenshi's C++ objects and standard library ABI. Supply a complete v100 toolchain, **Windows SDK 7.1** headers and x64 libraries, Python 3, PowerShell 7, and **Boost 1.60.0**. The plugin objects request the x64 v100 static Thread, System, Chrono and Date_Time libraries with the shared release CRT. Stage them under the Boost root's `stage\lib`. Ogre/MyGUI headers and import libraries, ENet, MinHook, and the compiled installer/server resources are already in the repository.
 
 In PowerShell, set these paths to your development dependencies and read-only reference executable copies:
 
