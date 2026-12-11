@@ -28,7 +28,7 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 
 - **Evidence and status:** Steam Dec 6 + 0.4.5 notes. Partial.
 - **Severity, complexity, dependencies:** P0 / L / S07,N07.
-- **Implementation and suspected cause:** `store.cpp::ProfileSaveFolderAtWelcome`, `ProfileSaveIsOwnWritten`; `store_main.cpp::OnProfiles`; `profiles.h`. Server profile identity and local engine save discovery are separately checked. Matching display names alone cannot resolve a different path or profile key. 0.4.5 addressed duplicate internal squad names, a different failure path.
+- **Implementation and suspected cause:** `store.cpp::ProfileSaveFolderAtWelcome`, `ProfileSaveIsOwnWritten`; `store_main.cpp::OnProfiles`; `profiles.h::SaveFolderScanChoose`. Welcome scans only `SaveRootDefault()`, then matches the selected profile and world ID. The cached folder is reused on a re-link. A saved display name can exist in another root or under a prior reset ID and fail this lookup. 0.4.5 addressed duplicate internal squad names, a different failure path.
 - **Reproduce:** Create same-named profiles in two worlds. Save on client, quit, reconnect by Steam then direct under same identity; repeat with second local save root.
 - **Implementation and acceptance:** Resolve by world/player/profile tuple, show searched roots, and offer explicit validated recovery. Original save opens once and mismatched worlds never attach.
 
@@ -156,7 +156,7 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 
 - **Evidence and status:** Steam Dec 4. Acknowledged upstream.
 - **Severity, complexity, dependencies:** P0 / M / S02.
-- **Implementation and suspected cause:** `net/session.cpp` calls `ApplyOwnerHunger` with snapshot UID; `medical.cpp::NoteOwnerHunger`, `HoldOwnerHunger`, `ApplyOwnerHunger`. Hunger is keyed by UID and follows an owner snapshot. Misbinding during join or ownership handoff is a hypothesis; normalization or vanilla save state also must be ruled out.
+- **Implementation and suspected cause:** `net/session.cpp` calls `ApplyOwnerHunger` with snapshot UID. The function in `medical.cpp` rejects absent or implausible values and UIDs currently owned here, then writes the spawned copy's medical fields and caches the values for the next tick. Incoming hunger therefore should not overwrite a correctly classified local UID. Check for a transient ownership classification or a misbound spawned handle before changing the writer, and compare initial values loaded from the engine save.
 - **Reproduce:** Give host and client deliberately distinct hunger values, including same-named characters. Record before save, after join, first owner packet and offline/rejoin.
 - **Implementation and acceptance:** Trace source UID, owner epoch and intended recipient before applying. Each owned character retains its own hunger within one tick of expected decay.
 
@@ -244,9 +244,9 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 
 - **Evidence and status:** Steam comments + fork PR #1. Fork changes compiled at UI level.
 - **Severity, complexity, dependencies:** P1 / M / N06,N08.
-- **Implementation and suspected cause:** `ui.cpp::PanelApply`, `PanelFriendPress`; `net/steam_friends.cpp`; `steamfriends.h`, `accessrule.h`. Upstream already has Steam discovery and invitations. Cached presence and separate pick/press steps were friction points. The fork added live row checks and shortcuts; runtime behavior needs verification.
-- **Reproduce:** Two Steam accounts on separate networks host/select/invite/accept, typed LAN/direct join, wrong password and denied allow list, plus stale row/busy double-click.
-- **Implementation and acceptance:** Keep existing relay and admission paths. Steam invite succeeds without IP entry; protected worlds refuse unauthorized joins; no action hits a different row.
+- **Implementation and suspected cause:** `ui.cpp::PanelApply`, `PanelFriendPress`, `PanelPushFriends`; `net/steam_friends.cpp`; `steamfriends.h`, `accessrule.h`. The fork rechecks a selected host and rejects stale shortcut generations. A separate button path remains code-confirmed: after refresh removes a selected host, `PanelPushFriends` clears the ID. `PanelFriendPress` treats zero as permission to proceed, allowing a valid, previously entered direct address to become the join target. The live effect is untested.
+- **Reproduce:** Use a saved valid direct address for test server C. Select B's Steam session, have B stop hosting, wait for the row to disappear, then press JOIN without touching the address. Observe the chosen route. Also run two Steam accounts on separate networks through host/invite/accept, wrong password, denied allow list and busy double-click.
+- **Implementation and acceptance:** Preserve Steam join intent when a selection expires, and switch to the direct route on explicit address input. Steam invite succeeds without IP entry. Protected worlds refuse unauthorized joins. The stale selection neither dials C nor acts on a different friend.
 
 ## N05 Unreliable port detection
 
