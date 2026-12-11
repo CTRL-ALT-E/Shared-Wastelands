@@ -1,5 +1,13 @@
 # Validation report — December 11, 2026
 
+## Native build retry and technical audit
+
+The audit uses the local SDK 7.1 media v100 x64 toolchain, extracted Windows SDK 7.1 libraries and Boost 1.60 headers. Both signature inputs were copied from the user's Steam installation into the development folder. The 1.0.65 reference came from the RE_Kenshi subfolder. Both matched all 863 address rows and passed all cross-checks.
+
+The loader built with its import and export checks passing, and the updated UI translation unit compiled. The native offline rerun reported 2,421 tests, 0 failed and 2 skipped. The unavailable upstream-only report unpacker now has a separate check from the mandatory area tests. The other skip is for a real-world squad fixture. A new area-file regression fixture passed repeated replacement and torn-write recovery. See [BUG_BACKLOG.md](BUG_BACKLOG.md) and [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
+
+The remaining sections document the initial attempt before the toolchain and executable copies were available.
+
 ## Baseline inspection
 
 Started from fork `main` at `4a61fbe` on branch `codex/private-friend-sessions`, using a full Git clone. No `AGENTS.md` was found in the checkout or checked user/desktop parent locations. No upstream history was rewritten, and `LICENSE` remains unchanged.

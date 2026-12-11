@@ -18,7 +18,7 @@ LAN and direct address connections remain available through the address and port
 
 ## Build a Windows test package
 
-The current validation machine cannot produce the native binaries: see [VALIDATION.md](VALIDATION.md) for the exact blockers. Do not install source folders as though they were a built package.
+See [VALIDATION.md](VALIDATION.md) for build results and [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for the technical audit and regression priorities.
 
 Build in this separate checkout. The client requires **Visual C++ 2010 x64 / v100** because it accesses Kenshi's C++ objects and standard library ABI. Supply a complete v100 toolchain, **Windows SDK 7.1** headers and x64 libraries, Python 3, PowerShell 7, and **Boost 1.60.0** headers. Ogre/MyGUI headers and import libraries, ENet, MinHook, and the compiled installer/server resources are already in the repository.
 
@@ -30,6 +30,7 @@ $env:COOP_SDK = 'D:\Development\sdk71' # contains Include\Windows.h and Lib\x64\
 $env:COOP_BOOST = 'D:\Development\boost_1_60_0' # contains boost\
 $env:COOP_EXE_1065 = 'D:\Development\references\kenshi-1.0.65\kenshi_x64.exe'
 $env:COOP_EXE_1068 = 'D:\Development\references\kenshi-1.0.68\kenshi_x64.exe'
+$env:GAMEMYGUI = 'D:\Development\references\MyGUIEngine_x64.dll' # copied from the test game for the import gate
 cmd /c src\coop-plugin\build.bat
 if ($LASTEXITCODE -ne 0) { throw 'Plugin build failed' }
 # The plugin build also builds and checks the loader, and supplies the server's ENet objects.

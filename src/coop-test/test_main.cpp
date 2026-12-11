@@ -41549,7 +41549,15 @@ void t_t1402_area_files()
         Fail("t1402: the zip names under area/");
     if (StampWords(2, 1700000000LL, 9) != "written by slot 2 at 1700000000, world-server seq 9" || StampWords(-1, 5, 0) != "written by an unknown game at 5")
         Fail("t1402: the stamp words");
-    /* the unpacker puts zip entries under unpacked/<name> (zipfile extractall): area/ names land in unpacked/area/ */
+}
+void t_t1402_report_unpacker()
+{
+    /* The offline area tests above are mandatory. The upstream report unpacker is absent from public checkouts. */
+    if (::GetFileAttributesA("../../tools/fetch_reports.py") == INVALID_FILE_ATTRIBUTES && ::GetLastError() == ERROR_FILE_NOT_FOUND)
+    {
+        Skip("optional upstream report unpacker is absent from this checkout");
+        return;
+    }
     const std::string fr = T313ReadFile("../../tools/fetch_reports.py");
     if (fr.find("z.extractall(os.path.join(folder, \"unpacked\"))") == std::string::npos || fr.find("unpacked/area/") == std::string::npos)
         Fail("t1402: tools/fetch_reports.py unpacks every entry under unpacked/ and says where the area files go");
@@ -55758,6 +55766,7 @@ const TestRow kTests[] =
     , { "t1381_shop_fallback", t_t1381_shop_fallback }   /* T-1381 fix attempt 1: the shopping fallback refused in a stand-in-owned town; its row, line, REPORT and P295 fold */
     , { "t1398_died_after_record", t_t1398_died_after_record }   /* T-1398 fix attempt 1: pl2 notes, StaleHolders, the strip and the roster after it, wiring */
     , { "t1402_area_files", t_t1402_area_files }     /* T-1402: a bug report's stored map square - the file list of one square, the ring, the zip names */
+    , { "t1402_report_unpacker", t_t1402_report_unpacker }
     , { "t1402_area_meta", t_t1402_area_meta }       /* T-1402: a world-server copy checked against its .meta line */
     , { "t1402_area_budget", t_t1402_area_budget }   /* T-1402: the area files' cut order and their share of the limit */
     , { "t1402_area_wiring", t_t1402_area_wiring }   /* T-1402: whole files, never scrubbed, reading only; the last square; the host's folder */
