@@ -35,6 +35,7 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 ## S03 Infinite loading screens
 
 - **Evidence and status:** [GitHub #10](https://github.com/Melaus123/Shared-Wastelands/issues/10), Steam Nov 16 + 0.4.2 notes. Partial.
+- The [issue #10 log attachment](https://github.com/Melaus123/Shared-Wastelands/issues/10#issuecomment-7504859854) establishes the reset lineage and shows a successful server WELCOME on a later launch. The failing launch rotated out. The reporter used the localized Workshop build with two extra mods. Reproduce on vanilla first, then compare that configuration and collect the exact failed transition.
 - **Severity, complexity, dependencies:** P0 / M / S01,S02,N02.
 - **Implementation and suspected cause:** `ui.cpp` press/load stages; `store_main.cpp::OnPreload`, `StartProgressWrite`; `preload.h`, `loadlatch.h`. Start-up progress and profile/load stages have distinct readiness conditions. The reset/rename sequence can reach a different stage from a withheld area response. 0.4.2 addressed a missing-area join hang.
 - **Reproduce:** Delay one preload reply, then suppress it. Separately reset, enter reset world, restart, rename both worlds, host original (#10). Capture stage and world key.
