@@ -682,7 +682,7 @@ static long        g_joinPwFromLever    = 0;   /* T-290: the TEST-ONLY joinpw le
    typing in the IP ADDRESS box drops it.  A JOIN with a row picked dials that friend over Steam (steam:<id>, the route a typed steam:<id>
    takes) and says "Connecting..."; PASSWORD REQUIRED's JOIN dials the same friend again.  A friend's join leaves player.cfg's last
    address (the IP ADDRESS box's next pre-fill) as it was. */
-static unsigned long long g_friendSelId = 0;     /* the picked row's friend (0 = none) */
+static unsigned long long g_friendSelId = 0;     /* the intended Steam host, even if its row disappears (0 = use address) */
 static std::vector<steamfriends::InviteRow> g_inviteRows;   /* INVITE FRIENDS' rows as shown */
 static unsigned long long g_inviteSelId = 0;   /* INVITE FRIENDS' picked row's friend (0 = none) */
 static long g_inviteShownGen = -1;             /* SteamFriendsGen when the rows were read; -1 = read on the next push */
@@ -5519,9 +5519,7 @@ static void PanelPushFriends(MyGUI::Gui* gui)
         }
         MyGUI::EditBox* e = UiEdit(gui, n.friendEmpty);
         if (e != 0) { e->setCaption(MyGUI::UString(steamfriends::ListLine(shows))); e->setVisible(shows != steamfriends::kShowList); }
-        bool still = false;
-        for (size_t k = 0; k < g_friendRows.size(); ++k) if (g_friendRows[k].id == g_friendSelId) still = true;
-        if (!still) { g_friendSelId = 0; g_friendSelName.clear(); }
+        /* Rebuilding the list can clear the highlight, but only an address edit or paste switches the join to that route. */
     }
     if (ml != 0)
     {
@@ -5573,7 +5571,8 @@ static void PanelPushInvite(MyGUI::Gui* gui)
 }
 /* JOIN on JOIN GAME: with a friend's row picked, that friend's game is read again from Steam now (the live read at the press) and a
    different version is CAN'T JOIN with the version sentence - nothing is dialled; otherwise the press dials the friend (PanelJoinDialAddr).
-   With no row picked the IP ADDRESS box's address is dialled as before.  0 = refused (the box is up). */
+   The address box is used when no Steam host is intended. A vanished row keeps its host until the address is edited or pasted.
+   0 = refused, with either an inline status or a version dialog. */
 static int PanelFriendPress()
 {
     const int from = g_friendJoinFrom;
@@ -5584,7 +5583,7 @@ static int PanelFriendPress()
     const int found = SteamFriendRowNow(g_friendSelId, &r) ? 1 : 0;
     if (found == 0)
     {
-        PanelSetStatus("That friend's world is no longer available. Ask them to host, then REFRESH and select their game again.");
+        PanelSetStatus("That friend's world is no longer available. Refresh to try again, or edit or paste an address to join directly.");
         SteamFriendsRefresh();
         return 0;
     }

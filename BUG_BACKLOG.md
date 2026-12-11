@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-11. Upstream main is `4a61fbe046e45a9f043da51c5b82e91618626a5a` (0.4.6). The fork baseline is `062a314` ([draft PR #1](https://github.com/CTRL-ALT-E/Shared-Wastelands/pull/1)). Public evidence includes [GitHub issues](https://github.com/Melaus123/Shared-Wastelands/issues), [Steam comments](https://steamcommunity.com/sharedfiles/filedetails/comments/3812821104), and [Steam change notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3812821104). [GitHub #1](https://github.com/Melaus123/Shared-Wastelands/issues/1) is closed. #5–#10 were open at review. Steam dates identify comments, while versions identify release notes. Neither alone verifies the fork's runtime behavior.
 
-**Status.** “Upstream claims narrow fix” means there is a published fix and a related implementation, with broader or later reports still requiring reproduction. “Partial” means upstream addressed only part of the reported behavior, or a related symptom. Open reports and hypotheses lack a live reproduction. No issue below is marked fixed. The code evidence identifies the boundary to instrument. A proposed failure mechanism is not a confirmed root cause.
+**Status.** “Upstream claims narrow fix” means there is a published fix and a related implementation, with broader or later reports still requiring reproduction. “Partial” means upstream addressed only part of the reported behavior, or a related symptom. Open reports and hypotheses lack a live reproduction. A fork fix can cover a specific code path while its broader issue remains open.
 
 **Triage.** P0 means possible irreversible state loss, sessions that cannot continue, or an authority failure that can compromise saved state. P1 means repeated player impact with recovery or narrower scope. M means a focused subsystem change. L means work across subsystems, formats or authority boundaries. Dependencies refer to other IDs or to the roadmap's shared instrumentation work. Unless specified, source basenames resolve under `src/coop-plugin`, shared headers under `src/common`, and `store_main.cpp` under `src/coop-store`.
 
@@ -245,9 +245,10 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 
 - **Evidence and status:** Steam comments + fork PR #1. Fork changes compiled at UI level.
 - **Severity, complexity, dependencies:** P1 / M / N06,N08.
-- **Implementation and suspected cause:** `ui.cpp::PanelApply`, `PanelFriendPress`, `PanelPushFriends`; `net/steam_friends.cpp`; `steamfriends.h`, `accessrule.h`. The fork rechecks a selected host and rejects stale shortcut generations. A separate button path remains code-confirmed: after refresh removes a selected host, `PanelPushFriends` clears the ID. `PanelFriendPress` treats zero as permission to proceed, allowing a valid, previously entered direct address to become the join target. The live effect is untested.
+- **Implementation and confirmed cause:** `ui.cpp::PanelApply`, `PanelFriendPress`, `PanelPushFriends`; `net/steam_friends.cpp`; `steamfriends.h`, `accessrule.h`. The fork rechecks a selected host and rejects stale shortcut generations. The normal button had a separate failure path: refresh cleared the ID when the row vanished, and `PanelFriendPress` treated zero as permission to proceed with the saved address.
 - **Reproduce:** Use a saved valid direct address for test server C. Select B's Steam session, have B stop hosting, wait for the row to disappear, then press JOIN without touching the address. Observe the chosen route. Also run two Steam accounts on separate networks through host/invite/accept, wrong password, denied allow list and busy double-click.
 - **Implementation and acceptance:** Preserve Steam join intent when a selection expires, and switch to the direct route on explicit address input. Steam invite succeeds without IP entry. Protected worlds refuse unauthorized joins. The stale selection neither dials C nor acts on a different friend.
+- **Fork fix and verification:** Refresh now removes only the highlight. A normal join press checks the retained Steam host and reports unavailability. A focused test with simulated Steam presence exercised an absent row, a returning host and an explicit switch to an address. Live two-player verification remains open.
 
 ## N05 Unreliable port detection
 
@@ -262,7 +263,7 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 - **Evidence and status:** Audit request + fork PR #1. Partial.
 - **Severity, complexity, dependencies:** P1 / M / N04.
 - **Implementation and suspected cause:** `ui.cpp::PanelFriendPress`, `UiModsRefusalPoll`; `panelstatus.h`, `joinstage.h`, `storegate.h`. The UI has stages and refusal text, but timeouts can hide whether transport, lobby or profile stage failed. The fork adds a stale-friend message.
-- **Confirmed source defect, impact unverified:** `store_main.cpp::AccessRefresh` reaches the end of a `bool` function after a successful first read or refresh, with no return value. The v100 server build emitted C4715. This can make the caller's success decision unreliable on that path. Return success explicitly after publishing the parsed rules, and test first admission, cache hit, rewritten rules and a real file-read failure independently.
+- **Fork fix and verification:** `store_main.cpp::AccessRefresh` now returns success after publishing parsed rules. A focused test compiled with v100 and covered first read, cache hit, changed rules, missing file, and simulated read failure with and without cached rules. The remaining diagnostics scenarios and live admission verification are open.
 - **Reproduce:** Inject failure at transport connect, access check, profile and load. Also wrong password, version and missing mod.
 - **Implementation and acceptance:** Display safe stage/reason and a next action. Each terminal case gives distinct UI, has no credential disclosure, and returns to a usable join screen.
 
