@@ -51,6 +51,8 @@ Native build outputs stay under `src/`; verified packages go under `build/packag
 
 ## Install a successfully built package for testing
 
+For testing alone on one Windows PC, see [the isolated two-instance launcher](LOCAL_TEST.md). It prepares separate game copies, identities and save folders without deploying to the installed game.
+
 1. Use a separate test copy of your game and separate test saves/profiles. Configure the test game's save location so it cannot overwrite your normal saves; merely copying the game directory may still share user-profile saves.
 2. Extract the verified ZIP. Run `Shared Wastelands/SharedWastelandsSetup.exe`, browse to that **test** Kenshi directory, and install. Setup copies the mod when necessary, installs the loader, and edits that test directory's `Plugins_x64.cfg`.
 3. Enable **Shared Wastelands** in the test game's mod list. Both players need the same test package and required mods. Start a new disposable world and profiles for initial testing.

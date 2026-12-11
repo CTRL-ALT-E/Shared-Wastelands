@@ -1,5 +1,13 @@
 # Validation report — December 11, 2026
 
+## Isolated local save/reconnect test
+
+The two-instance launcher in [LOCAL_TEST.md](LOCAL_TEST.md) was exercised with the Windows package from `484b153`, independent game-data copies, player identities, profile environments, save roots and disposable world data. Both players were visible together. Both profile saves completed through the existing save hooks, and both games exited gracefully. After a full server/game restart, the original profile keys resolved to their own folders, each one-character squad loaded without a roster conflict, and Molly/Nameless 1 and Gynn/Nameless 2 retained their separate characters and 1,000 cats. Both were visible together again. Restoration logs also reported research, map and faction restoration; those subsystems were not exhaustively tested.
+
+The final protection check passed: source installation/user-data file inventory unchanged, original save/root-configuration hashes unchanged, distinct identities and no filesystem links in the copied game trees. All test processes were stopped after graceful game exits. Four offline launcher safety checks passed. No native source or packaged binary changed for this launcher addition, so the native suite/build was not rerun for it.
+
+This is a local direct-network persistence smoke test, not evidence of Steam friend discovery or Internet multiplayer. Initial gameplay logs contained area-publication faults; reconnect logs contained Q12 NPC container faults and movement/replication diagnostics. Those remain unresolved, and no broader gameplay defect is marked fixed. See the local-test instructions for reproduction and limitations. The earlier no-live-test statements below describe the prior build/audit stages.
+
 ## Steam join and access refresh follow-up
 
 The normal Join action now retains the Steam selection when refresh removes its row. It refuses an unavailable host and switches to the address route only after an edit or paste. The server returns success after reading or restoring its access rules, so the caller can apply those rules to admission.
