@@ -1,5 +1,13 @@
 # Validation report — December 11, 2026
 
+## Steam join and access refresh follow-up
+
+The normal Join action now retains the Steam selection when refresh removes its row. It refuses an unavailable host and switches to the address route only after an edit or paste. The server returns success after reading or restoring its access rules, so the caller can apply those rules to admission.
+
+The native offline suite ran 2,423 tests with zero failures and two existing skips. Both new regression checks passed. `python tools/test_join_access.py` exercised the production join and access refresh functions using scripted Steam, widget and file-read responses. It passed loss and return of a host, a deliberate address switch, first read, cache hit, changed rules, missing file, and read failures with and without cached rules. The pre-fix Steam refresh failed the scripted case. The pre-fix access refresh failed compilation with C4715 treated as an error.
+
+The fresh server build succeeded and no longer emitted C4715 for `AccessRefresh`. These checks do not execute Kenshi or establish live Steam admission, so the isolated two-player checklist still applies.
+
 ## Native build retry and technical audit
 
 The audit uses the extracted v100 x64 compiler, Windows SDK 7.1 and Boost 1.60. The SDK 7.1 media and Boost source archive matched their publishers' checksums. Both signature inputs were copied from the user's Steam installation into the development folder. The 1.0.65 reference came from the RE_Kenshi subfolder. Both matched all 863 address rows and passed all cross-checks.
