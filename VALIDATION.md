@@ -2,9 +2,15 @@
 
 ## Native build retry and technical audit
 
-The audit uses the local SDK 7.1 media v100 x64 toolchain, extracted Windows SDK 7.1 libraries and Boost 1.60 headers. Both signature inputs were copied from the user's Steam installation into the development folder. The 1.0.65 reference came from the RE_Kenshi subfolder. Both matched all 863 address rows and passed all cross-checks.
+The audit uses the extracted v100 x64 compiler, Windows SDK 7.1 and Boost 1.60. The SDK 7.1 media and Boost source archive matched their publishers' checksums. Both signature inputs were copied from the user's Steam installation into the development folder. The 1.0.65 reference came from the RE_Kenshi subfolder. Both matched all 863 address rows and passed all cross-checks.
 
 The loader built with its import and export checks passing, and the updated UI translation unit compiled. The native offline rerun reported 2,421 tests, 0 failed and 2 skipped. The unavailable upstream-only report unpacker now has a separate check from the mandatory area tests. The other skip is for a real-world squad fixture. A new area-file regression fixture passed repeated replacement and torn-write recovery. See [BUG_BACKLOG.md](BUG_BACKLOG.md) and [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
+
+The first full client link revealed four Boost static library directives emitted by `coop.obj`. I compiled Thread, System, Chrono and Date_Time using the source lists from their Boost 1.60 Jamfiles, the extracted v100 x64 compiler and the shared release CRT. The local Boost.Build bootstrap could not find its project file, so the workspace script `deps/boost_1_60_0/compile-v100-libs.bat` performs the four compiles and archives. The client resumed at the original link step using the existing compiled objects, and passed the MyGUI check (171 imports), import allowlist and export gates. The loader built again and passed its checks.
+
+The first server link failed with LNK1123 at resource conversion. The retry used the locally installed VS2010 SP1 x64 `cvtres.exe` copied into the development toolchain, and linked successfully. Its build warns that `AccessRefresh` has a path without a return value. The backlog records this finding and a reproduction under N06.
+
+The installer built after its own offline suite rerun (2,421 tests, 0 failed, 2 skipped) and passed the Windows system DLL dependency check. The client, loader, server and installer builds did not launch Kenshi or perform a live multiplayer test.
 
 The remaining sections document the initial attempt before the toolchain and executable copies were available.
 
