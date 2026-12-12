@@ -3,6 +3,10 @@
 This is CTRL-ALT-E's fork of [Shared Wastelands by Melaus](https://github.com/Melaus123/Shared-Wastelands).
 Upstream history and the [MIT license](LICENSE) are retained. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 
+## Test releases and patch notes
+
+Download numbered experimental Windows packages from [GitHub releases](https://github.com/CTRL-ALT-E/Shared-Wastelands/releases). Read [PATCH_NOTES.md](PATCH_NOTES.md) for changes and known limitations. Both peers must use the same fork package; upstream runtime version 0.4.6 alone does not identify a fork build. [RELEASE_PROCESS.md](RELEASE_PROCESS.md) defines how future changes and packages are recorded.
+
 ## Hosting and joining
 
 1. Start Steam, sign in, and launch the same compatible Kenshi and Shared Wastelands versions on both computers. Use the same required mods and mod order.
