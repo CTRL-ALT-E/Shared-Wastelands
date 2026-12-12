@@ -147,12 +147,13 @@ enum { kZonePathSingle = 0,      /* a never-co-op save - vanilla, and no ladder 
        kZonePathLinkDown = 4,    /* T-1391 (F1653 design 2): the link to the world server is down and no fresh map names another game -
                                     written here as this game's own save, not sent; the link-up push / held wait / stale roads carry it and
                                     the world server judges it (holder, then base). Never refused, never journaled. */
-       kZonePathCount = 5 };
+       kZonePathLease = 5,       /* active server-granted creation lease, scoped to one area save */
+       kZonePathCount = 6 };
 /* mapStale: passed straight to the ladder (T-1533) - a zone with no named holder and a stale map is refused and queued (decision 52). */
 int ZoneWriterDecide(int roleIsSingle, int held, int mine, int loadedHereSector,
                      int peerSectorLoaded, int mySlotLower, int slotDecided,
                      long long notebookDownMs, long long refuseAfterMs,
-                     int* pathOut, int* rungOut, int* spansOut = 0, int mapStale = 0);
+                     int* pathOut, int* rungOut, int* spansOut = 0, int mapStale = 0, int creationLease = 0);
 
 /* T-1533 (F2389): A WRITER ANSWER REACHED WITHOUT A FRESH AREA MAP IS NO ANSWER FOR AN OWED CHANGE. mapFresh: the picture verdict is
    kPicFresh; answerMine: the answer was "this game writes it"; answerOutage: the answer was the outage refusal (kBoxNoNotebook) or "no

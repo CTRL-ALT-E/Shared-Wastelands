@@ -16,11 +16,11 @@ On later runs, load `Solo Lab - Multiplayer - Lab Host` in the Host copy first. 
 
 To retain progress, exit each game through its normal menu and wait for it to close, then use Stop to stop the standalone server. NewWorld requires the test processes to be stopped; it retains earlier worlds and saves. It creates a different world identity, so it is a fresh-world test rather than a reconnect test. No automatic deletion is provided.
 
-The games include the verified join/access Windows package. The source installation's runtime injectors and installed mods are excluded. Only Shared Wastelands is selected in the copied mod lists. Workshop content is not copied or managed by the launcher. The roughly 25 GB game copies contain proprietary game data: do not commit or redistribute `local-test/`.
+The games use the verified Windows package selected at preparation. The source installation's runtime injectors and installed mods are excluded. Only Shared Wastelands is selected in the copied mod lists. Workshop content is not copied or managed by the launcher. The roughly 25 GB game copies contain proprietary game data: do not commit or redistribute `local-test/`.
 
 ## Prepare another machine
 
-From the repository run PowerShell 7 with tools/local-test.ps1, -Action Prepare, and -GameSource naming the installed Kenshi directory. Preparation requires the locally built join/access package and about 25 GB for both asset copies. The source game is read for copying. Prepare refuses to overwrite a prepared environment. NewWorld creates another disposable session and keeps the two player IDs.
+From the repository run PowerShell 7 with tools/local-test.ps1, -Action Prepare, and -GameSource naming the installed Kenshi directory. Preparation requires the locally built release package at `build/package/shared-wastelands/Shared Wastelands` and about 25 GB for both asset copies. Use `-PackageSource` to select another verified package folder. The source game is read for copying. Prepare refuses to overwrite a prepared environment. NewWorld creates another disposable session and keeps the two player IDs.
 
 The other supported actions are Start, Stop, Status, NewWorld and Verify. Stop terminates the disposable processes and can discard unsaved changes. Save through the game before stopping when testing persistence. Verification covers file paths, sizes and write timestamps in the source installation and existing user data. It also checks content hashes for existing saves and root game configuration files.
 

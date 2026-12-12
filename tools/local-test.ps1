@@ -1,6 +1,7 @@
 param(
     [ValidateSet('Prepare','Start','Stop','Status','NewWorld','Verify')] [string]$Action = 'Status',
-    [string]$GameSource = 'D:\SteamLibrary\steamapps\common\Kenshi'
+    [string]$GameSource = 'D:\SteamLibrary\steamapps\common\Kenshi',
+    [string]$PackageSource = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -83,8 +84,8 @@ switch($Action) {
         if(Test-Path $marker) { throw 'Already prepared. Use Start or NewWorld.' }
         $GameSource = (Resolve-Path $GameSource).Path
         if($GameSource.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)) { throw 'Source cannot be inside test root.' }
-        $package = Join-Path $repo 'build\package\shared-wastelands-join-access\Shared Wastelands'
-        if(!(Test-Path "$package\SharedWastelands.dll")) { throw 'Verified join/access package is required.' }
+        $package = if ($PackageSource) { (Resolve-Path -LiteralPath $PackageSource).Path } else { Join-Path $repo 'build\package\shared-wastelands\Shared Wastelands' }
+        if(!(Test-Path "$package\SharedWastelands.dll")) { throw 'Verified Windows package is required (build/package/shared-wastelands or -PackageSource).' }
         New-Item -ItemType Directory -Force $root | Out-Null
         Protected-Snapshot $GameSource | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $root 'protected-before.json')
         Protected-Hashes $GameSource | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $root 'save-hashes-before.json')

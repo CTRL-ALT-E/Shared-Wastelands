@@ -4478,6 +4478,11 @@ void t_t36_import_gate_redecide_delete()
 void t_t676_wake_load_road()
 {
     using namespace coopsquad;
+    if (WakeLoadRoad(true, false, false, false, -1, false) != kWakeRoadSwap) Fail("readable platoon without target container must use the engine read, not reload null");
+    if (WakeLoadRoad(true, false, false, true, -1, false) != kWakeRoadSkipCtx
+        || WakeLoadRoad(true, false, true, false, -1, false) != kWakeRoadSkipHeld
+        || WakeLoadRoad(true, true, false, false, -1, false) != kWakeRoadNone)
+        Fail("missing target must not bypass context, held-area or gone-record guards");
     if (WakeLoadRoad(true, false, false, false, 1) != kWakeRoadLoad) Fail("wake: a container already read takes the store's reload");
     if (WakeLoadRoad(true, false, false, false, -1) != kWakeRoadLoad) Fail("wake: a byte that could not be read keeps the reload");
     if (WakeLoadRoad(true, false, false, false, 0) != kWakeRoadSwap) Fail("wake: a container whose 'already read' byte is 0 is left to the engine's read (no reload)");

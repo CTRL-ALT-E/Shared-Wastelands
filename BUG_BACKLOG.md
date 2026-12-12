@@ -8,6 +8,22 @@ Audit date: 2026-12-11. Upstream main is `4a61fbe046e45a9f043da51c5b82e91618626a
 
 **Reproduction setup.** Use two independent Steam accounts and two test game installations/profiles, an isolated server and disposable world copies. Start with the same built package, supported game binaries, and matching vanilla mod lists. Name peers A (host) and B (client). Record commit, executable fingerprint, protocol, rules, area/record IDs and redacted logs from both games and the server. Capture initial state, then change one factor at a time (who writes, transport, restart, mod list or network delay). Repeat with both roles swapped and record a single-player control when vanilla behavior is relevant. Never publish raw saves, credentials, IPs or player IDs. Procedures below are ready to execute when a package is available.
 
+## L01 Creation-lease area publication rejected by ordinary writer gate
+
+- **Status:** Confirmed in the local `484b153` run: a nonempty leased area reports `hasFile=1 readDue=0`, a 0-ms outage refusal/journal entry, then `FRESH ... FAULT ... savedNotPublished`. The inspected upstream baseline has this conflicting path; no fix was present there.
+- **Cause/evidence:** `store.cpp::AfHolderStep` accepts a server creation lease via `LeaseWriteGate`, without requiring an area-map holder. Its nested `ZoneSaveApplyImpl -> ZoneWriteIsMine -> writerladder.cpp::ZoneWriterDecide` asks the ordinary writer gate again. Before the holder row arrives, this gate refuses publication and journals the file.
+- **Triage:** P0 persistence/initial-area availability; complexity M; depends on creation-lease admission, synchronous main-thread saves and area base checks. Related S03/B02 remain open.
+- **Implementation:** Carry an exact-area creation-lease grant across its synchronous save only; restore scope even on exception. The writer helper recognizes that grant. File validation, stale-copy checks, EMPTY-first-copy refusal and server lease/base checks stay in force. Report lease writes separately.
+- **Reproduce/accept:** Create an empty disposable world and load two profiles nearby. Every nonempty lease write must publish or report a specific remaining refusal, never an outage solely for a missing holder row. Outside that lease scope or in another area, ordinary writer policy must still apply. Run `tools/test_store_faults.py` and the native writer sweep. Actual engine results and limits are in VALIDATION.md; broader area synchronization is not closed.
+
+## L02 Q12 null-target reload selected before NPC container creation
+
+- **Status:** Confirmed decision-path defect. Earlier reconnect logs report Q12 for Wolves/Vagrants, then successful `LOAD-OVERRIDE` of those same NPC records. This is not evidence that the NPCs were lost.
+- **Cause/evidence:** `store.cpp::detour_activate` combined a readable platoon and an existing target container into `qOk`. A readable platoon without a target became an unknown already-read flag; `squadwriter.h::WakeLoadRoad` selected immediate reload and reported a fault before the engine created/read the target.
+- **Triage:** P1 misleading error and incorrect reload selection; complexity M; depends on existing container-load override and wake completion accounting. C04 missing unique NPCs remains unconfirmed.
+- **Implementation:** Separate unreadable memory from a target not yet created. The latter uses the existing engine read/swap path and is not marked applied until that hook succeeds. Context, held-area, gone-record, already-filled-container, missing-file and real read-failure checks remain.
+- **Reproduce/accept:** Save two nearby profiles, exit games/server, restart the same session, load host then client. NPCs whose targets do not exist at wake must reach the engine read without a null-target Q12 reload; record successful swaps and preserve failure/missed-swap diagnostics. The production-wiring fixture fails against the pre-fix block. See VALIDATION.md for engine evidence and limits.
+
 ## Evidence from offline runs
 
 - Both Steam game signatures reproduced all 863 rows per executable with no unresolved rows, differences or cross-check failures. This verifies the tables used for these builds, not mod-list admission or GOG compatibility.

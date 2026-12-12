@@ -103,11 +103,14 @@ int WriterLadder(int loadedHereLive, int peerSectorLoaded, int mySlotLower, int 
 int ZoneWriterDecide(int roleIsSingle, int held, int mine, int loadedHereSector,
                      int peerSectorLoaded, int mySlotLower, int slotDecided,
                      long long notebookDownMs, long long refuseAfterMs,
-                     int* pathOut, int* rungOut, int* spansOut, int mapStale)
+                     int* pathOut, int* rungOut, int* spansOut, int mapStale, int creationLease)
 {
     if (rungOut  != 0) *rungOut  = kRungNone;
     if (spansOut != 0) *spansOut = 0;
     if (roleIsSingle != 0) { if (pathOut != 0) *pathOut = kZonePathSingle;      return kWrMine; }
+    /* A creation lease is the server's explicit writer grant before an area has a holder row.
+       Only the synchronous save for that exact lease supplies this flag; server admission still checks the lease/base. */
+    if (creationLease != 0) { if (pathOut != 0) *pathOut = kZonePathLease; return kWrMine; }
     if (mine == 1)         { if (pathOut != 0) *pathOut = kZonePathHolderMine;  return kWrMine; }
     if (held == 1)         { if (pathOut != 0) *pathOut = kZonePathHolderOther; return kWrHeld; }
     if (held == -2)        { if (pathOut != 0) *pathOut = kZonePathHolderOther; return kWrHeld; }   /* a frozen area (its holder is not in the world): its holder's file stands */

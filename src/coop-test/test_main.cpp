@@ -53034,7 +53034,7 @@ void t_t1533e_stale_map_outage()
     const std::string it = T313ReadFile("../coop-plugin/items.cpp"), st = T313ReadFile("../coop-plugin/store.cpp");
     if (it.empty() || st.empty()) { Fail("t1533e wiring: the plugin sources could not be read"); return; }
     if (it.find("downMs, coop::kNoNotebookRefuseMs, forBox, &rung, &spans, mapStale);") == std::string::npos) Fail("t1533e wiring: the box road does not pass the stale map to the ladder");
-    if (st.find("&path, &rung, &spans, mapStale);") == std::string::npos) Fail("t1533e wiring: the zone road does not pass the stale map to the ladder");
+    if (st.find("&path, &rung, &spans, mapStale, AfLeaseWriteActiveAt(zoneId));") == std::string::npos) Fail("t1533e wiring: the zone road does not pass the stale map to the ladder");
     {
         const size_t w = it.find("int BoxRecWriteOne(const std::string& id, BoxRecW& w, int slot)");
         const size_t a = (w == std::string::npos) ? w : it.find("coopwriter::OwedWaitsForFreshMap(", w);

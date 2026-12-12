@@ -9,6 +9,8 @@ The [bug backlog](BUG_BACKLOG.md) tracks upstream evidence, source paths, reprod
 - Run the smallest smoke test with a disposable world and two accounts. Record join stages, selected route, profile identity match, record generation and write/ack reason. Publish redacted summaries, not game executables or personal data.
 - Record single-player and multiplayer frame times separately from network action latency. Use a common timestamp and scenario for before/after comparisons.
 
+The local save/reconnect baseline exposed L01 (creation-lease publication) and L02 (NPC activation before target-container creation). Address these focused faults before expanding shared-base tests; require native regressions, fresh-world lease publication and a full save/server/game restart test. Keep broader save, NPC and base reports open.
+
 ## 1. Make private friend sessions dependable
 
 Start with N04, N06 and N08, then N05 and N07. Exercise the existing draft PR's buttons and list shortcuts first. Confirm Steam invite, direct/LAN fallbacks, wrong password, stale friend, denied access and version/mod refusal. Keep discovery and world entry independent. Log the last successful join stage and terminal reason without exposing passwords or credentials. Validate reconnect using an interrupted join, an interrupted write and a persistent direct server with another peer still connected.
