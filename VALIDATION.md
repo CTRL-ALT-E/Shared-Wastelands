@@ -1,6 +1,28 @@
 # Validation report — December 11, 2026
 
-## Isolated local save/reconnect test
+## Creation-lease publication and Q12 follow-up (`6cd7090`)
+
+Two specific causes are fixed; the broader save/NPC backlog remains open. `AfHolderStep` was allowed to save a server-leased area, but the nested ordinary writer gate could reject it before its holder row arrived. An exact-area grant now spans only that synchronous lease save and unwinds on exceptions. File validation, stale-copy checks, EMPTY-first-copy refusal and the server's lease/base admission remain. Separately, a readable NPC platoon without a target container was routed to immediate reload and reported as Q12. That state now follows the existing engine read/swap hook; real read failures and missed swaps remain diagnosed.
+
+**Offline/build evidence.** The v100 suite passed 2,423 tests, zero failures and the same two skips (unavailable real squad fixture and upstream report unpacker). Existing writer/wake tests now cover these cases, and the stale-map wiring assertion still requires the stale-map argument plus the exact-area lease check. `python tools/test_store_faults.py` compiles production wake wiring, lease scope and writer decisions with v100; it passes. `--baseline-wake` fails the first null-target assertion against the committed pre-fix wake block. The fixture also checks other-area/inactive-scope refusal, restoration on exceptions, ordinary no-holder refusal, filled containers and actual read failure. Four launcher safety checks pass.
+
+The release client and loader rebuilt successfully. Both signature proofs reproduced all 863 rows; the address scan reported 570 files, zero hits and no stale allows; layout, all 171 MyGUI imports, dependency and export gates passed. The server rebuilt using its supported same-build suite-pass flag after that suite passed. Installer inputs are unchanged, so the previously verified installer is retained. Package assembly/table/hash gates passed. The tested plugin SHA-256 is `C6615193DEAA89B3DF700FAC6ED5DFC4269A61C1DA779B8E700C3A7512E15044`, identical in both test copies, source output and package.
+
+**Engine evidence on one PC, direct local networking.** The existing isolated session loaded Molly/Nameless 1 and Gynn/Nameless 2, saved both through the normal multiplayer save hooks, and exited normally. After restarting both games and the server, both original identities and save folders were recognized. Each save loaded one owned character with no roster conflict, retained its faction and 1,000 cats, and both players were visible from both perspectives. Logs reported money/research/map/faction restoration. The host logged 28 completed NPC engine reads in the first run and 32 after reconnect; all six complete post-exit logs below contained zero Q12 faults, area-publication faults and missed swaps.
+
+| Run | Host / client Q12 faults | Host / client publication faults | Host / client completed NPC engine reads |
+| --- | --- | --- | --- |
+| Existing profile load and save | 0 / 0 | 0 / 0 | 28 / 0 |
+| Full server/game restart and reconnect | 0 / 0 | 0 / 0 | 32 / 0 |
+| Separate fresh world | 0 / 0 | 0 / 0 | 0 / 0 |
+
+In the separate fresh world, four nonempty creation-lease uploads used the new lease writer path (report counters: host holder-mine 27, holder-other 0, ladder 0, link-down 0, lease 4). The first area was sent with base 0; the server stored it and returned an echo sequence (base 5 on its next save). Area files existed on the server. The client still recorded 18 holder-other refusals and no unauthorized lease writes. Both fresh profiles saved and exited normally. This is positive first-area publication evidence, not a stress test of lease loss, every handoff or world reset.
+
+All test processes were stopped. The original disposable session is again the launcher default, and the fresh session remains available separately. A separately captured current protection baseline matched after testing: zero installed-game/user-data inventory differences and zero original-save/root-configuration hash differences. The older preparation baseline was retained, not replaced; it already reflected intervening normal-play changes before this run. A temporary empty C: directory needed by the inspection helper was removed; development data remains on D:.
+
+Raw logs, profile backups, current before/after protection snapshots and summaries are local under `../local-test/verification/area-q12/`, excluded from Git. The copied games required acknowledging a Steam warning and the normal launcher; no installed-game repair or replacement DLL download was used. Existing M4 startup and D1/M2/M6/P034/P046 replication/AI diagnostics remain. Steam discovery/invites/Internet relay, shared bases, item conservation and extended persistence have not been established by this run. No broader community issue is closed on this evidence.
+
+## Prior isolated local save/reconnect test (`484b153`)
 
 The two-instance launcher in [LOCAL_TEST.md](LOCAL_TEST.md) was exercised with the Windows package from `484b153`, independent game-data copies, player identities, profile environments, save roots and disposable world data. Both players were visible together. Both profile saves completed through the existing save hooks, and both games exited gracefully. After a full server/game restart, the original profile keys resolved to their own folders, each one-character squad loaded without a roster conflict, and Molly/Nameless 1 and Gynn/Nameless 2 retained their separate characters and 1,000 cats. Both were visible together again. Restoration logs also reported research, map and faction restoration; those subsystems were not exhaustively tested.
 

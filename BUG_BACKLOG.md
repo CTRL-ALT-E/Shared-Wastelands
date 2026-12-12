@@ -10,6 +10,8 @@ Audit date: 2026-12-11. Upstream main is `4a61fbe046e45a9f043da51c5b82e91618626a
 
 ## L01 Creation-lease area publication rejected by ordinary writer gate
 
+**Specific path fixed in `6cd7090`:** native/production regressions pass; the fresh-world engine run used four scoped lease writes with server acknowledgement and zero publication faults. See VALIDATION.md. Broader S03/B02 reports remain open.
+
 - **Status:** Confirmed in the local `484b153` run: a nonempty leased area reports `hasFile=1 readDue=0`, a 0-ms outage refusal/journal entry, then `FRESH ... FAULT ... savedNotPublished`. The inspected upstream baseline has this conflicting path; no fix was present there.
 - **Cause/evidence:** `store.cpp::AfHolderStep` accepts a server creation lease via `LeaseWriteGate`, without requiring an area-map holder. Its nested `ZoneSaveApplyImpl -> ZoneWriteIsMine -> writerladder.cpp::ZoneWriterDecide` asks the ordinary writer gate again. Before the holder row arrives, this gate refuses publication and journals the file.
 - **Triage:** P0 persistence/initial-area availability; complexity M; depends on creation-lease admission, synchronous main-thread saves and area base checks. Related S03/B02 remain open.
@@ -17,6 +19,8 @@ Audit date: 2026-12-11. Upstream main is `4a61fbe046e45a9f043da51c5b82e91618626a
 - **Reproduce/accept:** Create an empty disposable world and load two profiles nearby. Every nonempty lease write must publish or report a specific remaining refusal, never an outage solely for a missing holder row. Outside that lease scope or in another area, ordinary writer policy must still apply. Run `tools/test_store_faults.py` and the native writer sweep. Actual engine results and limits are in VALIDATION.md; broader area synchronization is not closed.
 
 ## L02 Q12 null-target reload selected before NPC container creation
+
+**Specific path fixed in `6cd7090`:** the pre-fix production block fails the fixture, the fix passes, and saved-world runs completed 28 then 32 NPC engine reads with zero Q12 faults or missed swaps. See VALIDATION.md. This does not close C04 or other NPC consistency reports.
 
 - **Status:** Confirmed decision-path defect. Earlier reconnect logs report Q12 for Wolves/Vagrants, then successful `LOAD-OVERRIDE` of those same NPC records. This is not evidence that the NPCs were lost.
 - **Cause/evidence:** `store.cpp::detour_activate` combined a readable platoon and an existing target container into `qOk`. A readable platoon without a target became an unknown already-read flag; `squadwriter.h::WakeLoadRoad` selected immediate reload and reported a fault before the engine created/read the target.

@@ -10,6 +10,8 @@ Use the workspace launchers in `../local-test/`. Run them as your normal Windows
 
 The Host and Client each have a full game-data copy, an independent player ID, a process-local profile environment, and game-local saves. The copied game's User save location=0 setting selects its own Game/save directory. Each session has separate mod data and a disposable server world. UDP ports 27770 and 27771 use loopback client addresses with router mapping disabled.
 
+The copied Steam games may show `Steam dll error`: acknowledge OK, then accept the normal Kenshi launcher with the copied windowed settings. This local direct-network test does not require Steam discovery.
+
 On the first run, enter NEW GAME in the Host copy, create a character, and enter the world before doing the same in the Client copy. The launcher configures the connections and separate profiles; reaching the title screen does not itself load a character. Choose different character names so each perspective is easy to identify. Use Alt+Tab to switch windows. Resume both games if either is paused.
 
 On later runs, load `Solo Lab - Multiplayer - Lab Host` in the Host copy first. Then load `Solo Lab - Multiplayer - Lab Client` in the Client copy if its existing profile has not already loaded automatically. A client can report that the operator is not in the world while the host is still at the title screen. Wait for the host to finish loading before retrying. Keep the original player IDs in `local-test.json`; replacing them creates different players.
@@ -35,3 +37,9 @@ After stopping and restarting the server and both games with the same session, b
 The original installation/user-data inventory and existing save/configuration hashes matched the preparation baseline after the final graceful exits and server stop. Four offline launcher checks passed (`python tools/test_local_test.py`): syntax, fresh-session isolation/data retention, refusal to prepare over an existing environment, and refusal to stop a process whose recorded executable is outside the test root.
 
 The gameplay logs were not error-free: the initial run reported area-publication faults, and the reconnect run reported Q12 NPC container faults and host-side movement/replication diagnostics. These require separate investigation; this test establishes basic profile save/reconnect only. Steam discovery, invitations, Internet connectivity, buildings, inventory integrity, and extended gameplay remain unverified. Local raw logs are retained in `../local-test/verification/` and are not committed.
+
+## Fault-fix rerun (`6cd7090`)
+
+The current package fixes the scoped creation-lease writer conflict and the Q12 first-read decision. The existing Molly/Gynn profiles saved and reconnected after a full game/server restart with the same identities, one owned character each, their factions and 1,000 cats. Both saw each other. Across the two saved-world runs, the host completed 28 then 32 NPC engine reads with zero Q12 faults and zero missed swaps.
+
+A separate empty session published four nonempty leased areas through the new exact-area path; the server acknowledged the initial upload, and the client retained its ordinary holder-other refusals. Both new profiles saved. All six full test logs contained zero area-publication and Q12 faults. The original disposable session was restored as the default; the fresh session and raw evidence remain under the local test folder. Current installation/save protection comparisons passed without resetting the historical preparation baseline. See [VALIDATION.md](VALIDATION.md) for reproduction, remaining diagnostics and the limits of this smoke test.
