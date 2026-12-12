@@ -8420,7 +8420,9 @@ bool RepairBinCanTake(const std::string& dirIn)   /* fold 2 (recheck item 1): th
         FindClose(h);
     }
     unsigned long nuke = 1, maxMb = 0;
-    if (!restoreguard::BinPolicyAllows(BinPolicyRead(root, &nuke, &maxMb), nuke, maxMb, bytes)) return false;   /* fold 2 */
+    // Read output parameters before judging them: argument evaluation order is unspecified in v100.
+    const bool policyRead = BinPolicyRead(root, &nuke, &maxMb);
+    if (!restoreguard::BinPolicyAllows(policyRead, nuke, maxMb, bytes)) return false;   /* fold 2 */
     return restoreguard::RecycleBinCanTake(fixed, bin, bytes, tot.QuadPart);
 }
 /* THE PLUGIN'S RECYCLE CALL, here too: FO_DELETE with FOF_ALLOWUNDO - the Recycle Bin, never a hard delete. */

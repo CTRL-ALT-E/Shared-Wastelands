@@ -821,7 +821,9 @@ bool CheckpointBinCanTake(const std::string& dirIn)
     if (dir.size() < 3 || dir[1] != ':' || (dir[2] != '\\' && dir[2] != '/')) return false;
     const std::string root = dir.substr(0, 2) + "\\";
     unsigned long nuke = 1, maxMb = 0;
-    if (!restoreguard::BinPolicyAllows(BinPolicyRead(root, &nuke, &maxMb), nuke, maxMb, CheckpointFolderBytes(dir))) return false;
+    // Read output parameters before judging them: argument evaluation order is unspecified in v100.
+    const bool policyRead = BinPolicyRead(root, &nuke, &maxMb);
+    if (!restoreguard::BinPolicyAllows(policyRead, nuke, maxMb, CheckpointFolderBytes(dir))) return false;
     SHQUERYRBINFO qi; std::memset(&qi, 0, sizeof(qi)); qi.cbSize = sizeof(qi);
     const bool fixed = ::GetDriveTypeA(root.c_str()) == DRIVE_FIXED;
     const bool bin = fixed && SUCCEEDED(::SHQueryRecycleBinA(root.c_str(), &qi));

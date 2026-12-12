@@ -68,6 +68,50 @@ int main(int argc, char** argv)
     if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &result) != areastate::kPickArea ||
         loaded.gen != 200 || loadedSave != save || loadedBase != keptBase || areastate::There(tmp)) return 12;
 
-    std::puts("PASS: 100 replacements, grow/shrink truncation, exact payload/base recovery, torn temp, newer flushed temp, older temp rejection.");
+    // Model interruption at different write offsets, including a missing header and a partial payload.
+    head.gen = 201;
+    const std::vector<char> pendingSave(12288, 'p');
+    if (!areastate::Format(head, pendingSave, keptBase, &next)) return 13;
+    const size_t cuts[] = { 0, 1, 16, 32, next.size() / 2, next.size() - 1 };
+    for (size_t i = 0; i < sizeof(cuts) / sizeof(cuts[0]); ++i)
+    {
+        const std::vector<char> partial(next.begin(), next.begin() + cuts[i]);
+        if (areastate::WriteWhole(tmp, partial, 1, &error) != areastate::kStepNone) return 14;
+        areastate::LoadOut partialResult;
+        if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &partialResult) != areastate::kPickArea ||
+            loaded.gen != 200 || loadedSave != save || loadedBase != keptBase || areastate::There(tmp)) return 15;
+    }
+    // A complete-length write with damaged payload is not a recoverable newer generation.
+    std::vector<char> corrupt = next;
+    corrupt.back() ^= 1;
+    if (areastate::WriteWhole(tmp, corrupt, 1, &error) != areastate::kStepNone) return 16;
+    areastate::LoadOut corruptResult;
+    if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &corruptResult) != areastate::kPickArea ||
+        loaded.gen != 200 || loadedSave != save || loadedBase != keptBase || areastate::There(tmp)) return 17;
+
+    // Deny rename while allowing readers: the real commit must retain its flushed newer temp,
+    // and a second commit must never overwrite that only good copy before it can be promoted.
+    HANDLE held = U8CreateFile(area.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (held == INVALID_HANDLE_VALUE) return 18;
+    const int blocked = areastate::Commit(mirror, head, pendingSave, keptBase, &error);
+    head.gen = 202;
+    const int retryBlocked = areastate::Commit(mirror, head, std::vector<char>(4096, 'q'), keptBase, &error);
+    std::vector<char> retained;
+    int retainedThere = 0;
+    const bool retainedRead = areastate::ReadAll(tmp, &retained, &retainedThere);
+    areastate::LoadOut heldResult;
+    const int heldPick = areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &heldResult);
+    const bool heldOk = blocked == areastate::kStepRename && retryBlocked == areastate::kStepRename &&
+        retainedRead && retained == next && heldPick == areastate::kPickTmp && loaded.gen == 201 &&
+        loadedSave == pendingSave && loadedBase == keptBase && heldResult.finished == 0 && areastate::There(tmp);
+    ::CloseHandle(held);
+    if (!heldOk) return 19;
+    areastate::LoadOut releasedResult;
+    if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &releasedResult) != areastate::kPickTmp ||
+        loaded.gen != 201 || loadedSave != pendingSave || loadedBase != keptBase ||
+        releasedResult.finished == 0 || areastate::There(tmp)) return 20;
+
+    std::puts("PASS: 100 replacements, grow/shrink, exact save/base recovery, six partial-write offsets, CRC damage, newer/older temp policy, rename failure/retry preserves flushed temp, recovery after unlock.");
     return 0;
 }
