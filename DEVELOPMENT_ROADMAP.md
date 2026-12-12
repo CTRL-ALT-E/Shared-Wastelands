@@ -25,7 +25,7 @@ The local save/reconnect baseline exposed L01 (creation-lease publication) and L
 
 ## 1. Make private friend sessions dependable
 
-Start with N04, N06 and N08, then N05 and N07. Exercise the existing draft PR's buttons and list shortcuts first. Confirm Steam invite, direct/LAN fallbacks, wrong password, stale friend, denied access and version/mod refusal. Keep discovery and world entry independent. Log the last successful join stage and terminal reason without exposing passwords or credentials. Validate reconnect using an interrupted join, an interrupted write and a persistent direct server with another peer still connected.
+Start with N04, N06 and N08, then N05 and N07. Exercise the feature branch's buttons and list shortcuts first. Confirm Steam invite, direct/LAN fallbacks, wrong password, stale friend, denied access and version/mod refusal. Keep discovery and world entry independent. Log the last successful join stage and terminal reason without exposing passwords or credentials. Validate reconnect using an interrupted join, an interrupted write and a persistent direct server with another peer still connected.
 
 **Exit criteria.** Two separate accounts complete host, invite, join and rejoin without IP entry for Steam sessions. LAN/direct tests pass. Busy/stale selections affect no other row. Negative cases provide the correct reason, and access rules apply to both routes.
 
