@@ -2,11 +2,15 @@
 
 These notes cover CTRL-ALT-E's fork of [Shared Wastelands by Melaus](https://github.com/Melaus123/Shared-Wastelands). Upstream history, licensing and attribution are preserved. Fork test releases are experimental; they do not certify every community report as fixed.
 
+See [player patch notes](PLAYER_PATCH_NOTES.md) for plain-language explanations and benefits.
+
 ## sw-test-2026.12.12.1 — December 12, 2026
 
 First numbered fork test prerelease, based on upstream 0.4.6. Includes the work through `223977e`; the release tag also includes these release documents. See the [GitHub release](https://github.com/CTRL-ALT-E/Shared-Wastelands/releases/tag/sw-test-2026.12.12.1) for the exact source tag, Windows ZIP and SHA-256 checksum.
 
-### Hosting and joining
+#For plain-language explanations of the fixes and their benefits, read [the player patch notes](PLAYER_PATCH_NOTES.md).
+
+## Hosting and joining
 
 - Added guarded double-click/Enter actions for hosting a selected world, joining a selected Steam friend and inviting a selected friend, using the existing validated paths.
 - Fixed a disappearing Steam host incorrectly falling back to a saved direct address.

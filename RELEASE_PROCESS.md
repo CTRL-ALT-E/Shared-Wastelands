@@ -1,6 +1,6 @@
 # Fork release process
 
-Maintain [PATCH_NOTES.md](PATCH_NOTES.md) alongside behavior changes. Record the user-visible change, confirmed defect, regression evidence and remaining limits. Update [BUG_BACKLOG.md](BUG_BACKLOG.md), [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) and [VALIDATION.md](VALIDATION.md) when their evidence or priorities change. A related fix does not close a broader unverified report.
+Maintain [PATCH_NOTES.md](PATCH_NOTES.md) and the plain-language [PLAYER_PATCH_NOTES.md](PLAYER_PATCH_NOTES.md) alongside behavior changes. Player notes must explain what changed, why players benefit and which related reports remain unverified. Record the user-visible change, confirmed defect, regression evidence and remaining limits. Update [BUG_BACKLOG.md](BUG_BACKLOG.md), [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) and [VALIDATION.md](VALIDATION.md) when their evidence or priorities change. A related fix does not close a broader unverified report.
 
 ## Version identity
 
