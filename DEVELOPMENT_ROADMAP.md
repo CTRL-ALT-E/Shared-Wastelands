@@ -2,6 +2,18 @@
 
 The [bug backlog](BUG_BACKLOG.md) tracks upstream evidence, source paths, reproduction steps and the acceptance criteria for all 33 reported behaviors. Work on the existing Steam relay, world server and ENet paths. Gate changes on identifiable symptoms and retained compatibility with supported save formats.
 
+## Current priority decision — December 12, 2026
+
+`BUG_BACKLOG.md` is the complaint tracker. Hosting/joining remains the product priority; its outstanding Steam-account tests remain required. For work reproducible alone, prioritize confirmed P0 save/reconnect defects before general movement/AI diagnostics:
+
+1. **L03 / S02 / N07:** stop same-name worlds from contaminating each other's save generations. This was reproduced while preparing S01 measurements; preserve rollback enforcement and existing evidence.
+2. **S01 / S03 / S07:** attribute growth to live data versus retained generations/logs, verify interrupted-write recovery, and measure actual load stages. Do not introduce compaction without a measured mechanism.
+3. **B05 then S06/B01–B04/S05:** establish durable ownership before testing shared-base permissions and jobs.
+4. **I05 / N07:** conservation and reconnect idempotence alongside the relevant base/inventory scenarios.
+5. **N01/N02 and C01–C07:** movement/AI diagnostics become immediate only if they block the higher-priority scenarios; otherwise follow persistence and ownership work.
+
+The first S01 live-control attempt stopped before repeated saves because L03 refused the host load. That is evidence of a separate identity defect, not a save-growth reproduction. A matched affected S01 fixture and the full ten save/quit-cycle scenario are still required before claiming that report fixed.
+
 ## 0. Establish a build and capture a baseline
 
 - Use the workspace v100/SDK 7.1 and Boost 1.60 setup. Run the existing native offline suite, both game signature proofs, import/export checks and package checks before session tests.

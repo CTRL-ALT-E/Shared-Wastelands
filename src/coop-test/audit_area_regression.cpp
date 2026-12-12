@@ -38,6 +38,36 @@ int main(int argc, char** argv)
     if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &result) != areastate::kPickArea ||
         loaded.gen != 119 || loadedSave != save || !loadedBase.empty()) return 6;
 
-    std::puts("PASS: 20 area replacements kept a constant size and recovered the last good payload after a torn write.");
+    // A flushed newer temporary generation must win even when the committed copy is damaged.
+    head.gen = 120;
+    save.assign(65536, 'n');
+    head.baseKept = 1;
+    const std::vector<char> keptBase(8192, 'b');
+    std::vector<char> next;
+    if (!areastate::Format(head, save, keptBase, &next) ||
+        areastate::WriteWhole(tmp, next, 1, &error) != areastate::kStepNone ||
+        areastate::WriteWhole(area, torn, 1, &error) != areastate::kStepNone) return 7;
+    if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &result) != areastate::kPickTmp ||
+        loaded.gen != 120 || loadedSave != save || loadedBase != keptBase || areastate::There(tmp)) return 8;
+
+    // Replacing larger content with smaller content must truncate the old bytes, not retain/append them.
+    for (unsigned generation = 121; generation < 201; ++generation)
+    {
+        head.gen = generation;
+        save.assign(generation % 2 ? 4096 : 65536, static_cast<char>(generation));
+        if (areastate::Commit(mirror, head, save, keptBase, &error) != areastate::kStepNone ||
+            !areastate::FileStat(area, &size, &time) || size > save.size() + keptBase.size() + 4096 ||
+            areastate::There(tmp)) return 9;
+        if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &result) != areastate::kPickArea ||
+            loaded.gen != generation || loadedSave != save || loadedBase != keptBase) return 10;
+    }
+    // A whole but older temporary copy must not roll back the latest saved generation.
+    head.gen = 150;
+    if (!areastate::Format(head, std::vector<char>(4096, 'o'), keptBase, &next) ||
+        areastate::WriteWhole(tmp, next, 1, &error) != areastate::kStepNone) return 11;
+    if (areastate::LoadArea(mirror, &loaded, &loadedSave, &loadedBase, &result) != areastate::kPickArea ||
+        loaded.gen != 200 || loadedSave != save || loadedBase != keptBase || areastate::There(tmp)) return 12;
+
+    std::puts("PASS: 100 replacements, grow/shrink truncation, exact payload/base recovery, torn temp, newer flushed temp, older temp rejection.");
     return 0;
 }

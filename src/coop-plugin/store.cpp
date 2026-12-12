@@ -21996,8 +21996,14 @@ void WorldGenScanKeys()
         std::string k, prof, kid; restoreguard::SaveStamp st;
         if (!ReadWorldKeyFile(JoinPathA(root, es[i].name), &k, &prof, &st, &kid)) continue;
         ++read;
-        /* T-36: this world's save by its name, or by its id under an earlier name of the world */
-        if (st.hasGen && prof == g_wgScannedProfile && (coopworld::WorldFolderName(k) == world || coopworld::SaveIdSameWorld(kid, HeldWorldId()))) found.push_back(st);
+        /* Use the same identity policy as profile-folder selection. A same-named OTHER world must never
+           raise this world's pending generation; equal ids still allow renamed worlds and the existing legacy policy. */
+        coopprof::SaveDirSeen d; d.keyed = true; d.world = k; d.worldId = kid;
+        WIN32_FILE_ATTRIBUTE_DATA fa;
+        if (U8GetFileAttributesEx(JoinPathA(JoinPathA(root, es[i].name), "quick.save").c_str(), GetFileExInfoStandard, &fa))
+            d.saveTime = ((unsigned long long)fa.ftLastWriteTime.dwHighDateTime << 32) | (unsigned long long)fa.ftLastWriteTime.dwLowDateTime;
+        coopprof::WorldIdent ident; ident.id = HeldWorldId(); ident.upgraded = HeldWorldUpgraded();
+        if (st.hasGen && prof == g_wgScannedProfile && coopprof::SaveDirIsWorlds(d, world, &ident)) found.push_back(st);
     }
     const unsigned int before = g_wgPendGen;
     const unsigned int top = restoreguard::ScanAdopt(found, &g_wgPendGen, &g_wgPendSeq);
