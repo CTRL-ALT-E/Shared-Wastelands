@@ -3935,6 +3935,15 @@ void t_b10_c11_the_zone_file_writer_follows_the_ladder()
                         Fail("the linkDown path answered other than 'written as own', or with the link up");
                     if (downs[dm] > 0 && v == coopwriter::kWrRefuse) Fail("a link-down zone save was refused - T-1391 one road");
                 }
+    /* A server creation lease precedes its area-map holder row. No lease leaves the normal refusal intact. */
+    {
+        int p = -1, rung = -1, spans = -1;
+        if (coopwriter::ZoneWriterDecide(0, -1, -1, 1, -1, 0, 0, 0, kGrace, &p, &rung, &spans, 1, 1) != coopwriter::kWrMine
+            || p != coopwriter::kZonePathLease || rung != coopwriter::kRungNone || spans != 0) Fail("creation lease must publish before a holder map exists");
+        if (p >= 0 && p < coopwriter::kZonePathCount) seenPath[p] = 1;
+        if (coopwriter::ZoneWriterDecide(0, -1, -1, 1, -1, 0, 0, 0, kGrace, &p, &rung, &spans, 1, 0) != coopwriter::kWrRefuse)
+            Fail("ordinary area save must still refuse without a fresh writer answer");
+    }
     /* COVERAGE: three of the four paths are reachable with roleIsSingle = 0, and the single path was taken
        by the case above; every rung the ladder can answer with must be reached by this sweep. */
     for (i = 1; i < coopwriter::kZonePathCount; ++i)

@@ -8,6 +8,8 @@ READ-ONLY on the executables: each is read as bytes; nothing is written, run or 
     python tools/prove_signatures.py EXE [TABLE]         one exe; with TABLE, compared to it row by row
     python tools/prove_signatures.py --stamp FILE        the proof, skipped when FILE holds the stamp of its last PASS
 
+COOP_EXE_1065 and COOP_EXE_1068 override the two reference executable paths. Both proofs remain mandatory.
+
 For each row it prints nothing when the resolved line equals the table's line exactly (name, kind, rva, verify_at,
 bytes / pointer target / '-'), and names every row that differs or does not resolve. Exit 0 only when every exe
 given reproduces its table with 0 differences and 0 unresolved rows.
@@ -32,8 +34,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ADDR = os.path.join(os.path.dirname(HERE), 'src', 'coop-plugin', 'addresses')
 SIG = os.path.join(ADDR, 'signatures.sig')
 PAIRS = [
-    (r'C:\code\kenshi-coop\build\bin\kenshi_x64.exe', os.path.join(ADDR, '65D604D7-0232C000-B914BEE3-02303600.txt')),
-    (r'C:\Program Files (x86)\Steam\steamapps\common\Kenshi\kenshi_x64_vanilla.exe',
+    (os.environ.get('COOP_EXE_1065', r'C:\code\kenshi-coop\build\bin\kenshi_x64.exe'), os.path.join(ADDR, '65D604D7-0232C000-B914BEE3-02303600.txt')),
+    (os.environ.get('COOP_EXE_1068', r'C:\Program Files (x86)\Steam\steamapps\common\Kenshi\kenshi_x64_vanilla.exe'),
      os.path.join(ADDR, '6602D59D-0232D000-BBA641C8-02304800.txt')),
 ]
 SCN_CODE, SCN_EXEC, SCN_WRITE = 0x20, 0x20000000, 0x80000000
@@ -455,7 +457,11 @@ def main():
     pairs = PAIRS if len(sys.argv) < 2 else [(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)]
     bad = 0
     for exe, table in pairs:
-        bad |= prove(exe, table, rows, nosig)
+        try:
+            bad |= prove(exe, table, rows, nosig)
+        except OSError as err:
+            print('PROOF input unavailable: %s (%s)' % (exe, err))
+            bad = 1
     print('PROOF: %s' % ('PASS - every table reproduced exactly' if not bad else 'FAIL'))
     return bad
 

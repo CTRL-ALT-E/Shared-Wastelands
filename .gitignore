@@ -1,0 +1,12 @@
+/build/
+/reference/
+__pycache__/
+/src/*/obj/
+/src/*/*.obj
+/src/*/*.exe
+/src/*/*.dll
+/src/*/*.exp
+/src/*/*.ilk
+/src/*/*.lib
+/src/*/*.map
+/src/*/*.pdb

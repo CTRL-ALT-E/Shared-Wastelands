@@ -40,7 +40,7 @@
 #                                  player copies only the mod folder. Every mod folder file: SHA-256, size, source, commit.
 #
 # Usage:
-#   pwsh -File tools\build-package.ps1                          # the main tree C:\code\kenshi-coop
+#   pwsh -File tools\build-package.ps1                          # this checkout
 #   pwsh -File tools\build-package.ps1 -Tree C:\code\kenshi-coop-wt\<name>
 #   pwsh -File tools\build-package.ps1 -Zip                     # also build\package\<Name>-<commit>.zip
 #   pwsh -File tools\build-package.ps1 -Replace                 # an existing package / zip of the same name goes to the
@@ -50,7 +50,7 @@
 # that file's staged copy right after it is copied, so the copy check can be shown to refuse.
 
 param(
-    [string]$Tree = 'C:\code\kenshi-coop',
+    [string]$Tree = (Join-Path $PSScriptRoot '..'),
     [string]$Name = 'shared-wastelands',   # the file and folder names in this script repeat src\common\names.h
     [string]$OutRoot = '',
     [switch]$Zip,

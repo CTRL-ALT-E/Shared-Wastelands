@@ -605,7 +605,8 @@ enum UiActionCode
     kActOptDec10 = 88, kActOptInc10 = 89, kActOptTick10 = 90,         /* T-1392: GAME OPTIONS' eleventh row (MULTIPLAYER with MENUS AND BUILDING shown) */
     kActResetDead = 91, kActResetRel = 92, kActImpDead = 93, kActImpRel = 94,   /* T-1383's four tick boxes; T-1394 (F1117): were 83..86, the MODS tab's numbers, so GAME OPTIONS took their clicks */
     kActOptDec11 = 96, kActOptInc11 = 97, kActOptTick11 = 98,         /* T-1550: GAME OPTIONS' twelfth row (MULTIPLAYER with MENUS AND BUILDING and LOADING AREAS shown) */
-    kActRenameWorld = 95                                              /* T-1505: HOST GAME's RENAME WORLD */
+    kActRenameWorld = 95,                                             /* T-1505: HOST GAME's RENAME WORLD */
+    kActWorldAccept = 99, kActFriendAccept = 100, kActInviteAccept = 101
 };
 /* T-1394 (F1117): EVERY CLICK CODE IS ONE NUMBER.  A switch may not hold two cases of one value (MSVC C2196), so two codes that share a
    number stop the build here.  Every UiActionCode name is a case, and every member of a range (GAME OPTIONS' rows 0..8, its first three
@@ -634,6 +635,7 @@ inline int UiActionCodesUnique(int a)
     case kActOptDec10: case kActOptInc10: case kActOptTick10:
     case kActOptDec11: case kActOptInc11: case kActOptTick11:
     case kActResetDead: case kActResetRel: case kActImpDead: case kActImpRel: case kActRenameWorld:
+    case kActWorldAccept: case kActFriendAccept: case kActInviteAccept:
         return 1;
     }
     return 0;
@@ -680,7 +682,7 @@ static long        g_joinPwFromLever    = 0;   /* T-290: the TEST-ONLY joinpw le
    typing in the IP ADDRESS box drops it.  A JOIN with a row picked dials that friend over Steam (steam:<id>, the route a typed steam:<id>
    takes) and says "Connecting..."; PASSWORD REQUIRED's JOIN dials the same friend again.  A friend's join leaves player.cfg's last
    address (the IP ADDRESS box's next pre-fill) as it was. */
-static unsigned long long g_friendSelId = 0;     /* the picked row's friend (0 = none) */
+static unsigned long long g_friendSelId = 0;     /* the intended Steam host, even if its row disappears (0 = use address) */
 static std::vector<steamfriends::InviteRow> g_inviteRows;   /* INVITE FRIENDS' rows as shown */
 static unsigned long long g_inviteSelId = 0;   /* INVITE FRIENDS' picked row's friend (0 = none) */
 static long g_inviteShownGen = -1;             /* SteamFriendsGen when the rows were read; -1 = read on the next push */
@@ -886,6 +888,10 @@ static void OnFriendListPicked(MyGUI::MultiListBox*, size_t) { UiQueue(kActFrien
 static void OnInviteOpenClicked(MyGUI::Widget*)       { UiQueue(kActInviteOpen); }   /* HOSTING's INVITE FRIENDS */
 static void OnInviteListPicked(MyGUI::MultiListBox*, size_t) { UiQueue(kActInvitePick); }   /* INVITE FRIENDS' list */
 static void OnInviteSendClicked(MyGUI::Widget*)       { UiQueue(kActInviteSend); }   /* INVITE FRIENDS' INVITE */
+/* Like clicks, accept events carry no widget or row across threads. Resolve the live selection in PanelApply. */
+static void OnWorldListAccepted(MyGUI::MultiListBox*, size_t) { UiQueue(kActWorldAccept); }
+static void OnFriendListAccepted(MyGUI::MultiListBox*, size_t) { UiQueue(kActFriendAccept); }
+static void OnInviteListAccepted(MyGUI::MultiListBox*, size_t) { UiQueue(kActInviteAccept); }
 static void OnCoopCopyClicked(MyGUI::Widget*)         { UiQueue(kActCopy); }   /* mp4 */
 static void OnNetAddrShowClicked(MyGUI::Widget*)      { UiQueue(kActNetShow); }   /* T-510 */
 static void OnNetAddrCopyClicked(MyGUI::Widget*)      { UiQueue(kActNetCopy); }   /* T-510 */
@@ -1677,6 +1683,12 @@ static void PanelPushStatus(MyGUI::Gui* gui, int force)
         const coopworld::WorldRow* kr = PanelPickedRow();
         text = keeprun::KeepStatusPick(g_pressBusy != 0 ? 1 : 0, PanelKeepPickRunning(), g_keepTicked, keeprun::KeepOpenPick(HostPasswordBlank(g_fHostPw) ? 1 : 0, g_keepPickPwHas),   /* T-1255 D: only a world really open */
                                        kr != 0 ? kr->name : std::string(), text, PanelKeepPickOlder());   /* T-1254 B1: an older version still running says so */
+    }
+    if (text.empty() && g_pressBusy == 0 && g_loadStage == 0)
+    {
+        if (g_panelScreen == 1) text = "Double-click a world to host. Steam friends can discover it. Use a password or the host's player list to restrict entry; Steam discovery does not control access.";
+        if (g_panelScreen == 2) text = "Double-click a Steam friend's world to join without an IP address. For LAN or direct connections, use the address fields.";
+        if (g_panelScreen == 9) text = "Double-click an online friend to invite them. The world's password and player list still apply.";
     }
     s->setCaption(MyGUI::UString(text.c_str()));
     g_panelStatusCaption = text;
@@ -5507,9 +5519,7 @@ static void PanelPushFriends(MyGUI::Gui* gui)
         }
         MyGUI::EditBox* e = UiEdit(gui, n.friendEmpty);
         if (e != 0) { e->setCaption(MyGUI::UString(steamfriends::ListLine(shows))); e->setVisible(shows != steamfriends::kShowList); }
-        bool still = false;
-        for (size_t k = 0; k < g_friendRows.size(); ++k) if (g_friendRows[k].id == g_friendSelId) still = true;
-        if (!still) { g_friendSelId = 0; g_friendSelName.clear(); }
+        /* Rebuilding the list can clear the highlight, but only an address edit or paste switches the join to that route. */
     }
     if (ml != 0)
     {
@@ -5561,7 +5571,8 @@ static void PanelPushInvite(MyGUI::Gui* gui)
 }
 /* JOIN on JOIN GAME: with a friend's row picked, that friend's game is read again from Steam now (the live read at the press) and a
    different version is CAN'T JOIN with the version sentence - nothing is dialled; otherwise the press dials the friend (PanelJoinDialAddr).
-   With no row picked the IP ADDRESS box's address is dialled as before.  0 = refused (the box is up). */
+   The address box is used when no Steam host is intended. A vanished row keeps its host until the address is edited or pasted.
+   0 = refused, with either an inline status or a version dialog. */
 static int PanelFriendPress()
 {
     const int from = g_friendJoinFrom;
@@ -5569,10 +5580,15 @@ static int PanelFriendPress()
     g_friendJoinId = 0;   /* 0 until a friend's game is dialled */
     if (g_friendSelId == 0) return 1;
     steamfriends::FriendRow r;
-    int found = SteamFriendRowNow(g_friendSelId, &r) ? 1 : 0;
-    for (size_t k = 0; found == 0 && k < g_friendRows.size(); ++k) if (g_friendRows[k].id == g_friendSelId) { r = g_friendRows[k]; found = 1; }
+    const int found = SteamFriendRowNow(g_friendSelId, &r) ? 1 : 0;
+    if (found == 0)
+    {
+        PanelSetStatus("That friend's world is no longer available. Refresh to try again, or edit or paste an address to join directly.");
+        SteamFriendsRefresh();
+        return 0;
+    }
     if (from == steamfriends::kFromList) DebugLog("[NET] steam join request (source list)");
-    if (found != 0 && r.sameVersion == 0)
+    if (r.sameVersion == 0)
     {
         ::InterlockedIncrement64(&g_pressFailed);
         ErrorLog("[UI] JOIN on a friend's game that runs a different version of the mod - the CAN'T JOIN box (version); nothing dialled");
@@ -5583,7 +5599,7 @@ static int PanelFriendPress()
         return 0;
     }
     g_friendJoinId = g_friendSelId;   /* its line says Connecting... (no name, no id) */
-    DebugLog(std::string("[UI] JOIN on a friend's game - dialled over Steam; that friend's row ") + (found != 0 ? "read again from Steam now" : "not readable now (the dial will say)"));
+    DebugLog("[UI] JOIN on a friend's game - dialled over Steam; that friend's row read again from Steam now");
     return 1;
 }
 static void PanelApply(MyGUI::Gui* gui, int act, int havePanel);
@@ -5649,6 +5665,37 @@ static void PanelApply(MyGUI::Gui* gui, int act, int havePanel)
         if (canCancel != 0 && act == kActBack) { LoadCancel("CANCEL"); if (havePanel) PanelPush(gui); return; }
         if (canCancel == 0 || (act != kActToggle && act != kActClose)) { ::InterlockedIncrement64(&g_pressIgnored); return; }
         LoadCancel(act == kActClose ? "X / Escape" : "the MULTIPLAYER button");
+    }
+    /* Resolve before any refresh/rebuild can replace a row at the selected index. Busy/load guards above apply to shortcuts too.
+       A stale list is ignored; never fall through to a direct-address join when a friend selection disappeared. */
+    if (act == kActWorldAccept || act == kActFriendAccept || act == kActInviteAccept)
+    {
+        if (!havePanel) return;
+        if (act == kActWorldAccept)
+        {
+            if (g_panelScreen != 1 || g_worldListShown != g_worldListGen) return;
+            const size_t k = UiListPicked(gui, NM().worldList);
+            if (k >= g_worlds.size()) return;
+            PanelApply(gui, kActWorldPick, havePanel);   /* refresh profile, saved port and keep-running state as a normal pick does */
+        }
+        else if (act == kActFriendAccept)
+        {
+            if (g_panelScreen != 2 || g_friendListShownGen != SteamFriendsGen()) return;
+            const size_t k = UiListPicked(gui, NM().friendList);
+            if (k >= g_friendRows.size()) return;
+            g_friendSelId = g_friendRows[k].id;
+            g_friendSelName = g_friendRows[k].name;
+        }
+        else
+        {
+            if (g_panelScreen != 9 || g_inviteShownGen != SteamFriendsGen()) return;
+            const size_t k = UiListPicked(gui, NM().inviteList);
+            if (k >= g_inviteRows.size()) return;
+            g_inviteSelId = g_inviteRows[k].id;
+        }
+        if (act != kActInviteAccept && !PanelGoAllowed()) return;
+        PanelApply(gui, act == kActInviteAccept ? kActInviteSend : kActGo, havePanel);
+        return;
     }
     if (coopui::OptActRouted(act)) { PanelOptAction(act); if (havePanel) PanelPush(gui); return; }   /* mp5; T-1096: the tenth row; T-1392 review fix 1: the eleventh row's codes too - one pure table (panelstatus.h, tested offline) */
     if (act >= kActProfPick && act <= kActChooseProfile)   /* prof3; ui2: the list's pick is read back here, on the title pump */
@@ -5832,11 +5879,15 @@ static void PanelApply(MyGUI::Gui* gui, int act, int havePanel)
                 if (havePanel) PanelPush(gui);
                 return;
             }
-            for (size_t k = 0; k < g_inviteRows.size(); ++k)
+            /* Re-read online friends for button presses and shortcuts alike; the picked identity must still be present. */
+            std::vector<steamfriends::InviteRow> liveRows;
+            SteamInviteRows(&liveRows);
+            g_inviteSay = "That friend is no longer available. Select an online friend and try again.";
+            for (size_t k = 0; k < liveRows.size(); ++k)
             {
-                if (g_inviteRows[k].id != g_inviteSelId) continue;
-                const int r = SteamInviteSend(g_inviteRows[k], (int)k + 1);
-                g_inviteSay = r != 0 ? steamfriends::InviteSentText(g_inviteRows[k].name) : std::string(steamfriends::kInviteFailedText);
+                if (liveRows[k].id != g_inviteSelId) continue;
+                const int r = SteamInviteSend(liveRows[k], (int)k + 1);
+                g_inviteSay = r != 0 ? steamfriends::InviteSentText(liveRows[k].name) : std::string(steamfriends::kInviteFailedText);
                 break;
             }
             if (havePanel) PanelPush(gui);
@@ -6573,6 +6624,7 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         MyGUI::MultiListBox* ml = UiMulti(gui, n.worldList);
         if (ml) { ml->addColumn(MyGUI::UString("WORLD"), (inner * 60) / 100); ml->addColumn(MyGUI::UString("LAST PLAYED"), inner - (inner * 60) / 100);
                   ml->eventListChangePosition += MyGUI::newDelegate(OnCoopWorldListPicked);
+                  ml->eventListSelectAccept += MyGUI::newDelegate(OnWorldListAccepted);
                   ml->requestOperatorLess = MyGUI::newDelegate(OnCoopWorldListLess); }   /* ui2b: the heads sort by time / case ignored */
         e = UiEdit(gui, n.worldEmpty);
         if (e) { e->setEditStatic(true); e->setEditReadOnly(true); e->setEditMultiLine(true); e->setEditWordWrap(true);
@@ -6640,7 +6692,8 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         MyGUI::MultiListBox* fm = UiMulti(gui, n.friendList);
         if (fm) { fm->addColumn(MyGUI::UString("HOST"), c0); fm->addColumn(MyGUI::UString("WORLD"), c1);
                   fm->addColumn(MyGUI::UString("PLAYERS"), c2); fm->addColumn(MyGUI::UString("PASSWORD"), inner - c0 - c1 - c2);
-                  fm->eventListChangePosition += MyGUI::newDelegate(OnFriendListPicked); }
+                  fm->eventListChangePosition += MyGUI::newDelegate(OnFriendListPicked);
+                  fm->eventListSelectAccept += MyGUI::newDelegate(OnFriendListAccepted); }
         e = UiEdit(gui, n.friendEmpty);
         if (e) { e->setEditStatic(true); e->setEditReadOnly(true); e->setEditMultiLine(true); e->setEditWordWrap(true); e->setVisible(false); }
         b = UiBtn(gui, n.friendRefreshBtn); if (b) { b->setCaption(MyGUI::UString("REFRESH")); b->eventMouseButtonClick += MyGUI::newDelegate(OnFriendRefreshClicked); }
@@ -6658,7 +6711,8 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         const int inner = W - 32;
         MyGUI::MultiListBox* im = UiMulti(gui, n.inviteList);
         if (im) { im->addColumn(MyGUI::UString("FRIEND"), inner / 2); im->addColumn(MyGUI::UString("STATUS"), inner - inner / 2);
-                  im->eventListChangePosition += MyGUI::newDelegate(OnInviteListPicked); }
+                  im->eventListChangePosition += MyGUI::newDelegate(OnInviteListPicked);
+                  im->eventListSelectAccept += MyGUI::newDelegate(OnInviteListAccepted); }
         e = UiEdit(gui, n.inviteEmpty);
         if (e) { e->setEditStatic(true); e->setEditReadOnly(true); e->setEditMultiLine(true); e->setEditWordWrap(true); e->setVisible(false); }
         b = UiBtn(gui, n.inviteSendBtn); if (b) { b->setCaption(MyGUI::UString("INVITE")); b->eventMouseButtonClick += MyGUI::newDelegate(OnInviteSendClicked); }
