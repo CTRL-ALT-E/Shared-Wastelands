@@ -41549,7 +41549,35 @@ void t_t1402_area_files()
         Fail("t1402: the zip names under area/");
     if (StampWords(2, 1700000000LL, 9) != "written by slot 2 at 1700000000, world-server seq 9" || StampWords(-1, 5, 0) != "written by an unknown game at 5")
         Fail("t1402: the stamp words");
-    /* the unpacker puts zip entries under unpacked/<name> (zipfile extractall): area/ names land in unpacked/area/ */
+}
+void t_friend_refresh_preserves_join_intent()
+{
+    const std::string ui = T313ReadFile("../coop-plugin/ui.cpp");
+    const size_t start = ui.find("static void PanelPushFriends(MyGUI::Gui* gui)\n{");
+    const size_t end = ui.find("\n}", start);
+    if (start == std::string::npos || end == std::string::npos) { Fail("friend-list refresh implementation missing"); return; }
+    const std::string refresh = ui.substr(start, end - start);
+    if (refresh.find("g_friendSelId =") != std::string::npos || refresh.find("PanelDropFriendPick(") != std::string::npos)
+        Fail("a refreshed Steam list must not switch a selected friend to the saved direct address");
+}
+void t_access_refresh_returns_success()
+{
+    const std::string server = T313ReadFile("../coop-store/store_main.cpp");
+    const size_t start = server.find("bool AccessRefresh()\n{");
+    const size_t end = server.find("\n}", start);
+    if (start == std::string::npos || end == std::string::npos) { Fail("server access refresh implementation missing"); return; }
+    const size_t last = server.find_last_not_of(" \t\r\n", end);
+    if (last < start + 11 || server.compare(last - 11, 12, "return true;") != 0)
+        Fail("a successfully refreshed access list must return success to the admission gate");
+}
+void t_t1402_report_unpacker()
+{
+    /* The offline area tests above are mandatory. The upstream report unpacker is absent from public checkouts. */
+    if (::GetFileAttributesA("../../tools/fetch_reports.py") == INVALID_FILE_ATTRIBUTES && ::GetLastError() == ERROR_FILE_NOT_FOUND)
+    {
+        Skip("optional upstream report unpacker is absent from this checkout");
+        return;
+    }
     const std::string fr = T313ReadFile("../../tools/fetch_reports.py");
     if (fr.find("z.extractall(os.path.join(folder, \"unpacked\"))") == std::string::npos || fr.find("unpacked/area/") == std::string::npos)
         Fail("t1402: tools/fetch_reports.py unpacks every entry under unpacked/ and says where the area files go");
@@ -53006,7 +53034,7 @@ void t_t1533e_stale_map_outage()
     const std::string it = T313ReadFile("../coop-plugin/items.cpp"), st = T313ReadFile("../coop-plugin/store.cpp");
     if (it.empty() || st.empty()) { Fail("t1533e wiring: the plugin sources could not be read"); return; }
     if (it.find("downMs, coop::kNoNotebookRefuseMs, forBox, &rung, &spans, mapStale);") == std::string::npos) Fail("t1533e wiring: the box road does not pass the stale map to the ladder");
-    if (st.find("&path, &rung, &spans, mapStale);") == std::string::npos) Fail("t1533e wiring: the zone road does not pass the stale map to the ladder");
+    if (st.find("&path, &rung, &spans, mapStale, AfLeaseWriteActiveAt(zoneId));") == std::string::npos) Fail("t1533e wiring: the zone road does not pass the stale map to the ladder");
     {
         const size_t w = it.find("int BoxRecWriteOne(const std::string& id, BoxRecW& w, int slot)");
         const size_t a = (w == std::string::npos) ? w : it.find("coopwriter::OwedWaitsForFreshMap(", w);
@@ -55758,6 +55786,9 @@ const TestRow kTests[] =
     , { "t1381_shop_fallback", t_t1381_shop_fallback }   /* T-1381 fix attempt 1: the shopping fallback refused in a stand-in-owned town; its row, line, REPORT and P295 fold */
     , { "t1398_died_after_record", t_t1398_died_after_record }   /* T-1398 fix attempt 1: pl2 notes, StaleHolders, the strip and the roster after it, wiring */
     , { "t1402_area_files", t_t1402_area_files }     /* T-1402: a bug report's stored map square - the file list of one square, the ring, the zip names */
+    , { "t1402_report_unpacker", t_t1402_report_unpacker }
+    , { "friend_refresh_preserves_join_intent", t_friend_refresh_preserves_join_intent }
+    , { "access_refresh_returns_success", t_access_refresh_returns_success }
     , { "t1402_area_meta", t_t1402_area_meta }       /* T-1402: a world-server copy checked against its .meta line */
     , { "t1402_area_budget", t_t1402_area_budget }   /* T-1402: the area files' cut order and their share of the limit */
     , { "t1402_area_wiring", t_t1402_area_wiring }   /* T-1402: whole files, never scrubbed, reading only; the last square; the host's folder */

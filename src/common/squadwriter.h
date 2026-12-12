@@ -736,12 +736,14 @@ const int kWakeRoadLoad = 1;       // the store reloads the container now: its b
 const int kWakeRoadSwap = 2;       // left to the engine's own read: the load hook swaps in the record's file and stamps it on success
 const int kWakeRoadSkipCtx = 3;    // not applied: a context platoon (its people arrive by SPAWN)
 const int kWakeRoadSkipHeld = 4;   // not applied: another game holds the squad's area (a later wake loads it)
-inline int WakeLoadRoad(bool newer, bool gone, bool heldElsewhere, bool ctx, int alreadyRead)
+inline int WakeLoadRoad(bool newer, bool gone, bool heldElsewhere, bool ctx, int alreadyRead, bool haveContainer = true)
 {
     if (!newer || gone) return kWakeRoadNone;
     if (ctx) return kWakeRoadSkipCtx;
     if (heldElsewhere) return kWakeRoadSkipHeld;
-    return alreadyRead == 0 ? kWakeRoadSwap : kWakeRoadLoad;
+    /* A readable platoon may not have its target container yet during save loading.
+       Let the engine create/read it through the existing load-override hook, never reload a null target. */
+    return !haveContainer || alreadyRead == 0 ? kWakeRoadSwap : kWakeRoadLoad;
 }
 
 }   /* namespace coopsquad */

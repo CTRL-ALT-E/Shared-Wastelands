@@ -16531,6 +16531,7 @@ bool AccessRefresh()
     for (size_t i = 0; i < g_accessRules.entries.size(); ++i) { if (g_accessRules.entries[i].kind == accessrule::kKindBlock) ++nBlock; else ++nAllow; }
     Log(std::string("access: ") + (stamp != 0 ? "access.txt read" : "no access.txt") + " - mode " + accessrule::ModeWord(g_accessRules.mode) + ", "
         + N(nAllow) + " allow and " + N(nBlock) + " block entries, " + N((long long)g_accessRules.badLines) + " bad line(s) skipped (access[badLines])");
+    return true;
 }
 
 /* A refusal at the door, in the words both programs print; the connection is closed after the REFUSE has gone. */
