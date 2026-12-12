@@ -30,6 +30,8 @@ Audit date: 2026-12-11. Upstream main is `4a61fbe046e45a9f043da51c5b82e91618626a
 
 ## L03 Same-name world generation scan poisons reconnect
 
+**Preventive path verified in `54d221c`:** production regression and full build pass; the empty same-name control adopted 0 despite foreign 4/7 saves. Ten completed paired saves and a final full restart passed; latest host key/book agree at 16 after exit. Already contaminated books are preserved, not automatically lowered. Broader S02/N07 cases stay open; see VALIDATION.md.
+
 - **Status/evidence:** Confirmed during the December 12 save-growth baseline attempt. The host's correct key held generation 4; another same-named world's key held generation 7 and a different world ID. At WELCOME, the scanner adopted 7 and sent WORLD_SAVED into the original world. Its server book advanced from 4 to 7; loading the correct generation-4 save was then refused. Raw keys/server logs and a full copy of the disposable server evidence are preserved locally. Normal game/saves were not used.
 - **Cause:** `store.cpp::WorldGenScanKeys` used matching name OR matching ID. The existing `profiles.h::SaveDirIsWorlds` policy already rejects a known different ID despite equal names, but this scanner did not use it. The rollback refusal is correct and must remain.
 - **Triage:** P0 / M / S02,N07; takes precedence over movement/AI work. This is a confirmed local defect, not a claim that every reconnect complaint shares this cause.
@@ -45,6 +47,8 @@ Audit date: 2026-12-11. Upstream main is `4a61fbe046e45a9f043da51c5b82e91618626a
 To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with the configured v100/SDK paths. From an empty workspace fixture directory, compile `src/coop-test/audit_area_regression.cpp` and `src/coop-plugin/u8file.cpp` with `cl /EHsc /O2 /MD` and link `shell32.lib`. Run the resulting executable with an unused mirror path, such as `zone.4.5` in that directory. A nonzero exit identifies setup (2), commit/stat (3), growth (4), fault fixture (5), or wrong recovered payload (6).
 
 ## S01 Save growth prevents load
+
+**December 12 control evidence:** load-blocking bloat remains unconfirmed. The measured ten-pair interval grew 10,236,178 bytes, mostly repair/checkpoint/previous copies; the server logged a failed recycling-eligibility check and retained backups beyond its nominal cap. Live records also increased during simulation. A same-name world identity defect interrupted the initial attempt (L03); it was fixed and tested separately. No speculative compaction or backup deletion was added. The area-state fixture now covers 100 replacements plus grow/shrink and temporary-generation recovery. See VALIDATION.md for counts, interruption/restart limits and local evidence paths.
 
 - **Evidence and status:** [GitHub #7](https://github.com/Melaus123/Shared-Wastelands/issues/7). Partial.
 - **Severity, complexity, dependencies:** P0 / L / diagnostics.

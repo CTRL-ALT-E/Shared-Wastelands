@@ -1,4 +1,30 @@
-# Validation report — December 11, 2026
+# Validation report — December 12, 2026
+
+## Save-integrity priority follow-up (`54d221c`)
+
+The complaint/roadmap review prioritizes confirmed S02/N07 save/reconnect failures before general AI diagnostics. The initial S01 growth run found a real failure: the original disposable host key held generation 4, while a different world with the same display name held generation 7. `WorldGenScanKeys` accepted matching name OR ID, advertised the other world's 7 to the first server, and its correct generation-4 save was refused by the rollback guard. The guard was not weakened and no save/book numbers were manually edited. That contaminated disposable session and a full evidence copy are preserved; this preventive fix does not repair an already raised book automatically.
+
+The scanner now uses the existing profile-folder identity/legacy policy. The production-function v100 fixture fails on the old scanner (foreign 99 adopted instead of own 4), and passes matching-ID/renamed-world, foreign-profile, legacy timestamp and missing-stamp cases on the fix. The real empty control world had both other same-name saves present, yet adopted generation 0, not 4 or 7.
+
+**Build/checks:** v100 native suite 2,423 tests, zero failures, two existing unavailable-fixture skips; address scan 570 files/zero hits; layout, 171 MyGUI imports and import/export gates passed. The unchanged-input signature-proof stamp remained valid and was reused, not recomputed. Client and loader rebuilt; server/installer inputs are unchanged and their previously verified binaries remain. The expanded real area-state fixture passed 100 replacements, growth/shrink truncation, exact payload/base recovery, torn temporary writes, newer flushed temporary recovery and older temporary rejection. Fourteen Python audit tests pass, including explicit lock handling, atomic replacement while hashing, stable-read/scope guards and baseline preservation.
+
+**Engine control:** ten paired saves completed through the save hooks (20 acknowledged requests), followed by a full server/game restart and successful loading of both latest profiles. Each loaded one owned character with no roster conflict, its correct faction and 1,000 cats. The host adopted its own generation 8 after the earlier interruption and 15 after the final restart. After final graceful exits, the host key and server book both held generation 16. The fifth pair was interrupted by window closure and retried after a user-authorized restart; this is not ten uninterrupted save/quit cycles. The corrupted original test session was not forced to load. The healthy control session is the launcher default.
+
+**Measured growth:** from the warmed-up control baseline to the tenth completed pair, file data increased by 10,236,178 bytes across 451 additional files. The interval includes the interrupted attempt/restart and normal running-world changes; it is not a constant-payload or per-save leak rate.
+
+| Attribution tier | Net byte increase |
+| --- | ---: |
+| Server repair copies | 5,771,259 |
+| Private record checkpoints | 906,581 |
+| Previous versions | 447,413 |
+| Live data, including logs and new records | 3,110,925 |
+
+The server explicitly logged that pruning was skipped because its Recycle Bin eligibility check failed. Sixteen repair directories remained after the final exit despite the nominal cap of ten; this is the existing preserve-backups fallback, not newly introduced compaction behavior. The exact eligibility subreason was not narrowed. Live data also grew, including 26 additional squad-format payload files in the world store. This does not establish duplication, a leak, or the reported load-blocking S01 bloat. S01 remains open; an affected fixture and the full ten save/quit-cycle scenario remain required.
+
+`tools/audit_save_growth.py` records size/count/hash attribution without changing measured files. Live samples explicitly counted three known process locks as metadata-only; save/record read failures were never waived. Windows reads share delete/replace access. Final stopped samples were fully content-readable with zero metadata-only files. Running samples are individually stable file reads, not an atomic whole-world snapshot. Raw snapshots, logs, interrupted-run evidence and the preserved server copy stay local under `../local-test/verification/save-growth-20261212/`.
+
+Final installed-game/user-data inventory and original save/configuration hashes matched their separate before-test baseline (zero differences). Test processes are stopped. The temporary empty C: helper directory was removed; development remains on D:. Steam/Internet sessions, same-process world switching/reset carry, broader NPC/base/inventory behavior and long-term growth remain unverified. These results close only the confirmed cross-world stamp-candidate defect, not the broader complaint rows.
+
 
 ## Creation-lease publication and Q12 follow-up (`6cd7090`)
 

@@ -12,7 +12,7 @@ The [bug backlog](BUG_BACKLOG.md) tracks upstream evidence, source paths, reprod
 4. **I05 / N07:** conservation and reconnect idempotence alongside the relevant base/inventory scenarios.
 5. **N01/N02 and C01–C07:** movement/AI diagnostics become immediate only if they block the higher-priority scenarios; otherwise follow persistence and ownership work.
 
-The first S01 live-control attempt stopped before repeated saves because L03 refused the host load. That is evidence of a separate identity defect, not a save-growth reproduction. A matched affected S01 fixture and the full ten save/quit-cycle scenario are still required before claiming that report fixed.
+The first S01 live-control attempt stopped because L03 refused the host load. The preventive L03 fix now passes production regressions, build gates, an engine identity-isolation check, ten paired saves and a final restart in a separate healthy control. Already poisoned books remain preserved rather than rewritten. The growth interval identifies retained repair/checkpoint copies and a recycling-eligibility refusal; it does not establish load-blocking bloat. Next, investigate S01/S03 with an affected fixture and complete ten save/quit cycles, then durable base ownership. General AI work still follows the higher-priority persistence scenarios.
 
 ## 0. Establish a build and capture a baseline
 

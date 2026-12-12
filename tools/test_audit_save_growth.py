@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import subprocess
 import sys
@@ -57,6 +58,7 @@ class GrowthAudit(unittest.TestCase):
         self.assertEqual(audit.classify("repair/g4/zone.20.32.platoon.prev"), ("repair", "world-zone"))
         self.assertEqual(audit.classify("box.20.32.key.platoon")[1], "world-box")
         self.assertEqual(audit.classify("world_relations.txt")[1], "faction-relations")
+        self.assertEqual(audit.classify("server.lock"), ("control", "process-lock"))
 
     def test_deleted_files_have_negative_growth(self):
         path = self.write("old.meta", b"old")
@@ -113,6 +115,35 @@ class GrowthAudit(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must not overwrite", result.stderr)
         self.assertEqual(before.read_text(encoding="utf-8"), text)
+
+    def test_exclusive_lock_waiver_is_explicit_and_reported(self):
+        self.write("server.lock", b"")
+        with mock.patch.object(audit, "read_file", side_effect=PermissionError("locked")):
+            self.assertFalse(self.snap()["complete"])
+            snap = audit.snapshot({"world": self.root}, self.out, allow_exclusive_locks=True)
+        self.assertTrue(snap["complete"])
+        self.assertFalse(snap["content_complete"])
+        self.assertEqual(snap["metadata_only_locks"], 1)
+        self.assertIsNone(snap["files"][0]["sha256"])
+
+    def test_lock_waiver_never_waives_save_read_failure(self):
+        self.write("quick.save", b"important")
+        with mock.patch.object(audit, "read_file", side_effect=PermissionError("locked")):
+            snap = audit.snapshot({"world": self.root}, self.out, allow_exclusive_locks=True)
+        self.assertFalse(snap["complete"])
+        self.assertEqual(snap["metadata_only_locks"], 0)
+        self.assertEqual(len(snap["errors"]), 1)
+
+    @unittest.skipUnless(os.name == "nt", "Windows share-delete behavior")
+    def test_reader_allows_atomic_game_file_replacement(self):
+        path = self.write("own.index", b"committed")
+        with audit.open_shared(path) as stream:
+            moved = path.with_suffix(".prev")
+            path.replace(moved)
+            path.write_bytes(b"next")
+            self.assertEqual(stream.read(), b"committed")
+        self.assertEqual(path.read_bytes(), b"next")
+        self.assertEqual(moved.read_bytes(), b"committed")
 
     def test_inventory_does_not_modify_input_files(self):
         path = self.write("quick.save", b"original")
