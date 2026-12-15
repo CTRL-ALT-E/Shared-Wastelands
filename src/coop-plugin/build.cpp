@@ -16350,9 +16350,8 @@ int BdScanPiece(void* b, ::Faction* mine, long long gen0, int zoneScan)   /* T-2
            build got wrong) is retired as the restore drops a world node's row (its pp.build row goes, no REMOVE, no tombstone); and its
            owner is put back to that player's stand-in (BdOwnerSetBack, this game's owned list with it). Before the tombstone, copy-list
            and registry steps, so none of them acts on another player's piece. */
-        int rm = 0;
         const std::string k0(key);
-        const int held = coopowner::PieceOwnerOfHeld(BuildPieceRecordOwner(piecerec::MakePieceRecId(k0), &rm), rm);
+        const int held = BuildPieceRecordOwner(piecerec::MakePieceRecId(k0));
         const int me = StoreOwnSideSlot();
         if (coopowner::ScanMineOf(1, held, me) == coopowner::kSmOtherRecord)
         {
@@ -19293,13 +19292,10 @@ void PieceRecordArrive(const std::string& id, const std::vector<char>& bytes, un
 /* T-1443 fold 3 (owner 1804 a; F1385 BLOCKER): the owner player a piece record held here names - the ONE table every game keeps them in:
    a record from the world server (PcrArrive: the feed and live records, a joiner's and a host's alike) and this game's own accepted
    write (PcrKeepOwn). -2 = no record of that id here; *removed = 1 for a removal mark (a deleted piece: no owner to give). MAIN THREAD. */
-int BuildPieceRecordOwner(const std::string& id, int* removed)
+int BuildPieceRecordOwner(const std::string& id)
 {
-    if (removed != 0) *removed = 0;
     std::map<std::string, PcrKept>::const_iterator k = g_pcrKept.find(id);
-    if (k == g_pcrKept.end()) return -2;
-    if (removed != 0) *removed = (k->second.h.flags & piecerec::kPrFlagRemoved) != 0 ? 1 : 0;
-    return k->second.h.ownerSlot;
+    return k == g_pcrKept.end() ? -1 : coopowner::LivePieceOwner(k->second.h);
 }
 long BuildPieceRecordsGen() { return g_pcrKeptGen; }
 void PieceRecordGone(const std::string& id, const char* from) { PcrGone(id, from); }

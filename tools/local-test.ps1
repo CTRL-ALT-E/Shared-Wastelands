@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Prepare','Start','Stop','Status','NewWorld','Verify')] [string]$Action = 'Status',
+    [ValidateSet('Prepare','Start','Stop','Status','NewWorld','Verify','RestartAfterQuit','DrainAfterQuit')] [string]$Action = 'Status',
     [string]$GameSource = 'D:\SteamLibrary\steamapps\common\Kenshi',
     [string]$PackageSource = ''
 )
@@ -11,7 +11,7 @@ function Text($path, $text) { [IO.File]::WriteAllText($path, $text, [Text.UTF8En
 function State { if (!(Test-Path $marker)) { throw 'Run Prepare first.' }; Get-Content $marker -Raw | ConvertFrom-Json }
 function Inside($path) {
     $full = [IO.Path]::GetFullPath($path)
-    if (!$full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "Outside local test root: $full" }
+    if (!$full.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Outside local test root: $full" }
     $full
 }
 function Inventory($path) {
@@ -34,23 +34,24 @@ function Protected-Hashes($source) {
     $files | ForEach-Object { [PSCustomObject]@{Path=$_.FullName; Hash=(Get-FileHash -LiteralPath $_.FullName).Hash} } | Sort-Object Path
 }
 function Launch($exe, $arguments, $working, $profile) {
-    $start = [Diagnostics.ProcessStartInfo]::new()
-    $start.FileName = Inside $exe
-    $start.Arguments = $arguments
-    $start.WorkingDirectory = Inside $working
-    $start.UseShellExecute = $false
-    if ($profile) {
-        $start.Environment['USERPROFILE'] = $profile
-        $start.Environment['LOCALAPPDATA'] = Join-Path $profile 'AppData\Local'
-        $start.Environment['APPDATA'] = Join-Path $profile 'AppData\Roaming'
-        $start.Environment['TEMP'] = Join-Path $profile 'Temp'
-        $start.Environment['TMP'] = Join-Path $profile 'Temp'
-    } else {
-        $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
-        $start.CreateNoWindow = $true
-    }
-    $p = [Diagnostics.Process]::Start($start)
-    [PSCustomObject]@{Id=$p.Id; Path=$start.FileName; Started=$p.StartTime.ToUniversalTime().Ticks}
+    $exe = Inside $exe
+    $working = Inside $working
+    if ($profile) { $profile = Inside $profile }
+    $tag = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+    $logs = Inside (Join-Path $root 'process-logs')
+    $request = @{root=$root; exe=$exe; arguments=@($arguments); working=$working; profile=$profile;
+                 output=(Join-Path $logs ($tag+'.stdout.log')); error=(Join-Path $logs ($tag+'.stderr.log'))}
+    $result = $request | ConvertTo-Json -Compress | & python (Join-Path $PSScriptRoot 'local-test-launch.py')
+    if ($LASTEXITCODE -ne 0) { throw "Failed to launch isolated $exe" }
+    $childId = ($result | ConvertFrom-Json).pid
+    $p = Get-Process -Id $childId -ErrorAction Stop
+    [PSCustomObject]@{Id=$p.Id; Path=$exe; Started=$p.StartTime.ToUniversalTime().Ticks}
+}
+
+function Open-StopRequest($path) {
+    # The server watcher can rename immediately after creation, before Dispose.
+    [IO.File]::Open($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+        ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
 }
 function Running {
     $file = Join-Path $root 'processes.json'
@@ -120,7 +121,7 @@ switch($Action) {
         }
         $state=[PSCustomObject]@{Source=$GameSource; Host=[guid]::NewGuid().ToString('N'); Client=[guid]::NewGuid().ToString('N'); Session=''}
         New-World $state
-        foreach($name in @('Start','Stop','Status','NewWorld','Verify')) {
+        foreach($name in @('Start','Stop','Status','NewWorld','Verify','RestartAfterQuit')) {
             $command = @('@echo off', ('pwsh -NoProfile -File "{0}" -Action {1}' -f $PSCommandPath,$name),'pause') -join [Environment]::NewLine
             Text (Join-Path $root "$name.cmd") $command
         }
@@ -134,7 +135,7 @@ switch($Action) {
         $hostGame=Inside (Join-Path $root 'Host\Game')
         $worlds=Inside (Join-Path $root "$($state.Session)\Worlds")
         $processes=@()
-        $arguments='--root "{0}" --world "Solo Lab" --port 27770 --no-router --keep-running' -f $worlds
+        $arguments=@('--root',$worlds,'--world','Solo Lab','--port','27770','--no-router','--keep-running')
         $processes+=Launch "$hostGame\mods\Shared Wastelands\SharedWastelandsServer.exe" $arguments $hostGame $null
         $processes | ConvertTo-Json | Set-Content (Join-Path $root 'processes.json')
         Start-Sleep -Seconds 2
@@ -143,11 +144,54 @@ switch($Action) {
             if((Get-Content "$game\settings.cfg" -Raw) -notmatch '(?m)^User save location=0\r?$') { throw "Local save setting changed for $side." }
             # Test commands are process-local requests: never replay a prior save/quit on restart.
             Text "$game\mods\Shared Wastelands\shared_wastelands_cmd.txt" ''
-            $processes+=Launch "$game\kenshi_x64.exe" '-nolauncher' $game (Inside (Join-Path $root "$side\Profile"))
+            $processes+=Launch "$game\kenshi_x64.exe" @('-nolauncher') $game (Inside (Join-Path $root "$side\Profile"))
             $processes | ConvertTo-Json | Set-Content (Join-Path $root 'processes.json')
             Start-Sleep -Seconds 5
         }
         $processes | Format-Table
+    }
+    { $_ -in @('RestartAfterQuit','DrainAfterQuit') } {
+        $state = State
+        if ($state.Session -cnotmatch '^session-[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$') {
+            throw 'Restart: invalid disposable session name.'
+        }
+        $active = @(Running)
+        $serverPath = Inside (Join-Path $root 'Host/Game/mods/Shared Wastelands/SharedWastelandsServer.exe')
+        $records = @(Get-Content -LiteralPath (Join-Path $root 'processes.json') -Raw | ConvertFrom-Json)
+        $expected = @($serverPath, (Inside (Join-Path $root 'Host/Game/kenshi_x64.exe')), (Inside (Join-Path $root 'Client/Game/kenshi_x64.exe')))
+        if (Compare-Object $expected @($records.Path)) { throw 'Quit stage: incomplete launcher records. Check Status.' }
+        foreach ($side in @('Host','Client')) {
+            if ($active.Path -contains (Inside (Join-Path $root "$side/Game/kenshi_x64.exe"))) {
+                throw "Quit stage: $side game is still running. Finish saving and exit through its menu."
+            }
+        }
+        if ($active.Count -ne 1 -or $active[0].Path -ne $serverPath) {
+            throw 'Server stage: expected the recorded Solo Lab server alone. Check Status.'
+        }
+        $world = Join-Path $root "$($state.Session)/Worlds/solo lab"
+        for ($dir = Get-Item -LiteralPath $world; $dir; $dir = $dir.Parent) {
+            if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Server stage: linked directory in test world path: $dir"
+            }
+            if ($dir.FullName -eq $root) { break }
+        }
+        $request = Join-Path $world 'stop.request'
+        Write-Output "Stopping the server for $($state.Session) through its save-and-exit request."
+        # CreateNew refuses an existing request, including a link, without modifying it.
+        (Open-StopRequest $request).Dispose()
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while (@(Running).Count) {
+            if ($timer.Elapsed.TotalSeconds -ge 120) {
+                throw 'Server exit stage timed out. Inspect the server log and Status before starting again.'
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if ((State).Session -ne $state.Session) { throw 'Restart stage: the selected session changed.' }
+        if (Test-Path -LiteralPath $request) { throw 'Server exit stage: stop.request was not consumed. Inspect the server log.' }
+        if ($Action -eq 'RestartAfterQuit') {
+            Write-Output "Restarting $($state.Session). Load the host profile first, then the client."
+            & $PSCommandPath -Action Start
+        } else { Write-Output 'Server drained; test games remain stopped.' }
     }
     Stop {
         # Match PID, executable path and creation time before stopping a process.

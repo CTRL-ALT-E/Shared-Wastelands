@@ -53,12 +53,18 @@ inline void PlayerPieceRefsOf(const zonekeep::Container& c, const std::string& p
         out->push_back(p);
     }
 }
+/* the owner a piece record held here gives: -1 when none is held or it is a removal mark (a deleted piece names no owner) */
+inline int PieceOwnerOfHeld(int heldOwner, int removed) { return (heldOwner >= 0 && heldOwner <= coopslot::kSlotMax && removed == 0) ? heldOwner : -1; }
+inline int LivePieceOwner(const piecerec::PieceHeader& h)
+{
+    return PieceOwnerOfHeld(h.ownerSlot, (h.flags & piecerec::kPrFlagRemoved) != 0);
+}
 /* the owner player a piece record's bytes name, or -1 (not a readable piece record) */
 inline int PieceOwnerOfBytes(const char* p, size_t n)
 {
     piecerec::PieceHeader h;
     if (p == 0 || n == 0 || piecerec::DecodePieceHeader(p, n, &h) != piecerec::kPrOk) return -1;
-    return (h.ownerSlot >= 0 && h.ownerSlot <= coopslot::kSlotMax) ? h.ownerSlot : -1;
+    return LivePieceOwner(h);
 }
 /* THE RESOLUTION. areaDone = every sector the refs' piece ids name (and the area's own) is DONE on this link. 0 = wait (nothing
    filled); 1 = resolved: byState[stateSid] = (owner slot or -1 for no piece record, the key or the state sid for the line), slots =
@@ -102,8 +108,7 @@ inline int PieceOwnerSwap(const PieceOwnerMap& byState, const std::string& state
     if (to != 0) *to = coopslot::StandInId(f->second.first);
     return 1;
 }
-/* the owner a piece record held here gives: -1 when none is held or it is a removal mark (a deleted piece names no owner) */
-inline int PieceOwnerOfHeld(int heldOwner, int removed) { return (heldOwner >= 0 && heldOwner <= coopslot::kSlotMax && removed == 0) ? heldOwner : -1; }
+
 
 /* T-1391 fix A2 (F1805 / F1807 / F1830): THE OWNER A STORED PIECE IS MADE WITH. The engine's createBuilding gives a building that is not
    a player faction's (no player marker, Faction +0x250) the faction of the town it lands in; another player's stand-in carries no marker,

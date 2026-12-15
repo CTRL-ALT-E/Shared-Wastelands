@@ -8448,7 +8448,7 @@ void t_t1047f3_load_and_save_wiring()
         || b.find("baseshow::DiscGuardTakeOut(&g_tlGuard, g_tlDiscovered, kTlGuardHistCap);") == std::string::npos
         || b.find("return baseshow::DiscGuardAsk(g_tlGuard, g_tlDiscovered, guardN);") == std::string::npos)
         Fail("t1047f3: the save's discovered set does not go through baseshow::DiscGuard");
-    if (st.find("return baseshow::DiscLoadRun(&ops);") == std::string::npos || st.find("void Ended(long genAtPrepare) { coop::BuildDiscoveredLoadEnded(genAtPrepare); coop::ItemsBoxOwedLoadEnded(genAtPrepare); RaidLentLoadEnded(genAtPrepare);") == std::string::npos)
+    if (st.find("const int result = baseshow::DiscLoadRun(&ops);") == std::string::npos || st.find("return result;") == std::string::npos || st.find("void Ended(long genAtPrepare) { coop::BuildDiscoveredLoadEnded(genAtPrepare); coop::ItemsBoxOwedLoadEnded(genAtPrepare); RaidLentLoadEnded(genAtPrepare);") == std::string::npos)
         Fail("t1047f3: the load does not end through baseshow::DiscLoadRun");
     if (st.find("coop::BuildDiscoveredGuard(g_discGuardN0[i], &dt);") == std::string::npos) Fail("t1047f3: a landed save does not ask for its own set");
 }

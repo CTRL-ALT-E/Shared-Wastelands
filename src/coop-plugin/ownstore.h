@@ -187,11 +187,13 @@ void OwnAutoStoreBeforeLoad();                                           /* T-25
 bool OwnWorldLive();                                                     /* mmo1b: MAIN THREAD - a live world the records writer may touch */
 /* ---- T-885 piece 2 "Take" (docs/design-ownrec.md section 3): the world server's copy restores the player's records before every load ---- */
 bool OwnTakeRefusedFor(const std::string& store, long linkGen);   /* ownupload.cpp, MAIN THREAD: fold round 2 - the take on this link for this store ended refused (a key the world holds newer not taken): the load gate refuses */
+void OwnStoreLookupFailForLoad();                 /* store.cpp: preserve an unperformed take as a refusal of this pending load. */
+void OwnStoreLookupLoadGone();                    /* store.cpp: request-scoped unreadable-discovery refusal cleared at request-gone. */
 void OwnTakeLoadGone();                           /* ownupload.cpp, MAIN THREAD (PreloadNoRequest): the load request went away - a refused take is forgotten, the next load takes again */
 void OwnTakeHeard();                              /* ownupload.cpp, MAIN THREAD (PumpLink): a message arrived on the world server's link - progress for the take's stall timer */
 int  OwnTakeHold(long linkGen);                   /* ownupload.cpp, MAIN THREAD, PreloadHoldsTitleLoad: 1 = the load stays held this frame (the take runs), 0 = taken (or nothing to take) on this link */
 bool OwnTakeDoneFor(const std::string& store, long linkGen);   /* ownupload.cpp, MAIN THREAD: the take of this store finished on this link */
-int  OwnTakeStoreReady(std::string* want);        /* store.cpp, MAIN THREAD: 1 = the player's own store is open (opened here if not), 0 = nothing to take (records off, no profile folder, a test's store), -1 = it did not open */
+int  OwnTakeStoreReady(std::string* want);        /* store.cpp, MAIN THREAD: 1 = the player's own store is open (opened here if not), 0 = nothing to take (records off, no profile folder, a test's store), -1 = it did not open, -2 = unreadable discovery; pending load must be refused */
 void OwnTakeRaise(unsigned long long w);          /* store.cpp, MAIN THREAD: own.index's identity set and the write counter raised to at least w */
 void OwnTakeGuard(const std::string& store, bool fetchedAny);   /* store.cpp, MAIN THREAD: a store refused earlier is judged again when the take fetched anything (the take never switches the older-records check off - fold round 2) */
 

@@ -7,10 +7,15 @@ setlocal
 call "%~dp0..\..\tools\vc2010-env.bat" || exit /b 1
 
 rem --- Step 0: THE OFFLINE SUITE - this exe compiles src\common\installtext.h, which the suite tests --------
-call "%~dp0..\coop-test\build.bat"
-if errorlevel 1 (
-    echo BUILD FAILED ^(offline tests - SharedWastelandsSetup.exe was NOT rebuilt^)
-    exit /b 1
+rem Same-build suite reuse, matching the server: only set after this tree's plugin suite passed.
+if "%SW_SUITE_PASSED%"=="1" (
+    echo offline suite: passed in this build's plugin step - not run again
+) else (
+    call "%~dp0..\coop-test\build.bat"
+    if errorlevel 1 (
+        echo BUILD FAILED ^(offline tests - SharedWastelandsSetup.exe was NOT rebuilt^)
+        exit /b 1
+    )
 )
 
 cd /d "%~dp0"

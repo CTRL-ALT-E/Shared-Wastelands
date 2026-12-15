@@ -603,6 +603,7 @@ bool OwnTakeRefusedFor(const std::string& store, long linkGen)
 /* fold round 2: the load request went away (refused or not) - a refused take is forgotten, so the next load takes again */
 void OwnTakeLoadGone()
 {
+    OwnStoreLookupLoadGone();   /* Also clear a skipped-take refusal before this function's early returns. */
     if (g_tk.phase == kTkBusy)
     {   /* T-1496: a busy note file's wait whose load went away is forgotten - the next load takes again from its own INDEX (its own 10 s) */
         g_tk.phase = kTkNone;
@@ -621,16 +622,16 @@ int OwnTakeHold(long linkGen)
 {
     std::string want;
     const int ready = OwnTakeStoreReady(&want);
-    if (ready == 0) return 0;   /* nothing to take: records off, no profile folder, or a test's store */
-    if (OwnTakeDoneFor(want, linkGen)) return 0;
     if (ready < 0)
     {
         ++g_tkNotOpen;
-        ErrorLog("[OWNREC] take: the records store '" + want + "' did not open - nothing is taken from the world server; the load goes as it would (notOpen=" + N(g_tkNotOpen) + ")");
-        g_tk = TakeSt(); g_tk.phase = kTkDone; g_tk.linkGen = linkGen; g_tk.store = want; g_tk.idx.status = ownrecw::kIdxProfile;
-        g_tkDoneValid = true; g_tkDoneGen = linkGen; g_tkDoneStore = want;
-        return 0;
+        OwnStoreLookupFailForLoad();   /* A skipped take is a request failure, including a previously found store that could not open. */
+        g_tk = TakeSt(); g_tkDoneValid = false; g_tkDoneRefused = false;   /* A retry must not reuse an older completion. */
+        ErrorLog("[OWNREC] take: the records store '" + want + "' could not be read/opened - this load will be refused; retry joining after access is restored (notOpen=" + N(g_tkNotOpen) + ")");
+        return 0;   /* Never mark an unperformed take complete. The normal profile gate refuses the request. */
     }
+    if (ready == 0) return 0;   /* nothing to take: records off, no profile folder, or a test's store */
+    if (OwnTakeDoneFor(want, linkGen)) return 0;
     UpSyncStore();
     if (g_tk.phase == kTkNone || g_tk.phase == kTkDone || g_tk.linkGen != linkGen || g_tk.store != want)
     {   /* a new take: on this link, for this store (one begun again after an ask that could not be sent keeps its restart count) */

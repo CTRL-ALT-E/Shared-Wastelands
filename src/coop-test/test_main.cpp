@@ -5223,14 +5223,14 @@ void t_t1443_pieces()
     /* wiring - the table the joiner uses (build.cpp g_pcrKept: PcrArrive for the world server's records, PcrKeepOwn for this game's own) */
     const std::string plugin = T313ReadFile("../coop-plugin/store.cpp"), build = T313ReadFile("../coop-plugin/build.cpp");
     if (plugin.empty() || build.empty()) { Fail("t1443 pieces: could not read store.cpp / build.cpp"); return; }
-    if (plugin.find("const int o = coopowner::PieceOwnerOfHeld(coop::BuildPieceRecordOwner(pid, &removed), removed);") == std::string::npos || plugin.find("g_records.find(pid)") != std::string::npos) Fail("t1443 pieces: the owner is not read from the piece record table every game keeps");
-    const size_t accAt = build.find("int BuildPieceRecordOwner(const std::string& id, int* removed)");
+    if (plugin.find("const int o = coop::BuildPieceRecordOwner(pid);") == std::string::npos || plugin.find("g_records.find(pid)") != std::string::npos) Fail("t1443 pieces: the owner is not read from the piece record table every game keeps");
+    const size_t accAt = build.find("int BuildPieceRecordOwner(const std::string& id)");
     if (accAt == std::string::npos || build.find("std::map<std::string, PcrKept>::const_iterator k = g_pcrKept.find(id);", accAt) == std::string::npos
         || build.find("PcrKept& slot = g_pcrKept[id];") == std::string::npos || build.find("void PcrKeepOwn(const std::string& id") == std::string::npos) Fail("t1443 pieces: BuildPieceRecordOwner does not read g_pcrKept");
     const size_t arrAt = build.find("void PcrArrive(const std::string& id"), ownAt = build.find("void PcrKeepOwn(const std::string& id");
     if (build.find("++g_pcrKeptGen;", arrAt) == std::string::npos || build.find("++g_pcrKeptGen;", ownAt) == std::string::npos) Fail("t1443 pieces: a piece record change does not move the cache's generation");
     if (plugin.find("int done = coop::StoreAreaDoneXY(zx, zy, coop::StoreSnapshotApplied(), coop::kAreaGateAreaRead) != 0 ? 1 : 0;") == std::string::npos
-        || plugin.find("coopowner::ResolvePieceOwners(refs, owners, done, final, MySlotForWire(), &e.byState, &e.slots, &un)") == std::string::npos
+        || plugin.find("coopowner::ResolvePieceOwners(refs, owners, done, final, localSlot, &e.byState, &e.slots, &un)") == std::string::npos
         || plugin.find("if (AreaPieceOwnersOf(zoneId, sw, 1, &po) == 1)") == std::string::npos || plugin.find("if (AreaPieceOwnersOf(zoneId, sw, 0, &po) == 0) piecesWait = 1;") == std::string::npos
         || plugin.find("areafresh::PiecesRoute(areafresh::SwapPrecheckW(") == std::string::npos) Fail("t1443 pieces: the held read does not wait, or the world-load read does not resolve now");
     if (plugin.find("const int pk = coopowner::PieceOwnerSwap(pieceOwners->byState, stateId, me, pieceHave, &pto, &pown);") == std::string::npos || plugin.find("\"[ZONE] FAULT ownerless building key=\"") == std::string::npos

@@ -70,6 +70,88 @@ class LocalTestLauncher(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Outside local test root', result.stderr)
 
+    def restart_fixture(self, mode, action='RestartAfterQuit'):
+        self.state['Session'] = 'session-20261212-010203-abcdef'
+        (self.root / 'local-test.json').write_text(json.dumps(self.state))
+        world = self.root / self.state['Session'] / 'Worlds' / 'solo lab'
+        world.mkdir(parents=True)
+        request = world / 'stop.request'
+        if mode == 'pending':
+            request.write_text('existing request')
+        paths = [self.root / 'Host/Game/mods/Shared Wastelands/SharedWastelandsServer.exe']
+        paths.extend(self.root / side / 'Game/kenshi_x64.exe' for side in ('Host', 'Client'))
+        records = [dict(Id=i, Path=str(p), Started=100) for i, p in enumerate(paths, 1)]
+        (self.root / 'processes.json').write_text(json.dumps(records))
+        # Substitute process observations and the server's file consumer. A busy port
+        # in the real Start action marks dispatch without launching any programs.
+        env = dict(os.environ, SW_FIXTURE=str(self.root), SW_SCRIPT=str(self.script),
+                   SW_REQUEST=str(request), SW_MODE=mode, SW_ACTION=action)
+        driver = """
+        function Get-Process($Id) {
+            if (($Id -eq 1 -and !$global:exited) -or ($Id -eq 3 -and $env:SW_MODE -eq 'busy')) {
+                $record = (Get-Content (Join-Path $env:SW_FIXTURE processes.json) -Raw | ConvertFrom-Json)[$Id-1]
+                [pscustomobject]@{Path=$record.Path; StartTime=[datetime]::new(100,[DateTimeKind]::Utc)}
+            }
+        }
+        function Start-Sleep {
+            if (!(Test-Path -LiteralPath $env:SW_REQUEST)) { throw 'fixture: missing stop request' }
+            if ($env:SW_MODE -eq 'drain') {
+                Move-Item -LiteralPath $env:SW_REQUEST -Destination ($env:SW_REQUEST + '.taken')
+            }
+            $global:exited=$true
+        }
+        function Get-NetUDPEndpoint { 'fixture port in use' }
+        & $env:SW_SCRIPT -Action $env:SW_ACTION
+        """
+        result = subprocess.run(['pwsh', '-NoProfile', '-Command', driver], env=env,
+                                capture_output=True, text=True, timeout=15)
+        return request, result
+
+    def test_restart_dispatches_same_session_after_server_consumes_request(self):
+        request, result = self.restart_fixture('drain')
+        self.assertIn('UDP port 27770 is already occupied', result.stderr)
+        self.assertTrue(request.with_suffix('.request.taken').is_file())
+        self.assertEqual(json.loads((self.root / 'local-test.json').read_text()), self.state)
+
+    def test_restart_refuses_live_client_before_server_request(self):
+        request, result = self.restart_fixture('busy')
+        self.assertIn('Client game is still running', result.stderr)
+        self.assertFalse(request.exists())
+
+    def test_restart_refuses_unconsumed_stop(self):
+        request, result = self.restart_fixture('crash')
+        self.assertIn('stop.request was not consumed', result.stderr)
+        self.assertTrue(request.is_file())
+
+    def test_restart_preserves_existing_request(self):
+        request, result = self.restart_fixture('pending')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(request.read_text(), 'existing request')
+        self.assertNotIn('Restarting', result.stdout)
+
+    def test_drain_stops_without_starting_new_games(self):
+        request, result = self.restart_fixture('drain', 'DrainAfterQuit')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(request.with_suffix('.request.taken').is_file())
+        self.assertNotIn('UDP port', result.stderr)
+
+    def test_stop_handle_allows_server_rename_before_writer_closes(self):
+        env = dict(os.environ, SW_SCRIPT=str(self.script), SW_FIXTURE=str(self.root))
+        driver = r"""
+        $ErrorActionPreference='Stop'
+        $tokens=$null;$errors=$null
+        $ast=[Management.Automation.Language.Parser]::ParseFile($env:SW_SCRIPT,[ref]$tokens,[ref]$errors)
+        $node=$ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Open-StopRequest'},$false)
+        . ([scriptblock]::Create($node[0].Extent.Text))
+        $path=Join-Path $env:SW_FIXTURE 'handoff.request'
+        $handle=Open-StopRequest $path
+        try { Move-Item -LiteralPath $path -Destination ($path+'.taken') } finally {$handle.Dispose()}
+        if(!(Test-Path -LiteralPath ($path+'.taken'))){throw 'Server handoff failed'}
+        """
+        result = subprocess.run(['pwsh', '-NoProfile', '-Command', driver], env=env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_powershell_syntax(self):
         script = str(self.script).replace("'", "''")
         result = subprocess.run(['pwsh', '-NoProfile', '-Command',

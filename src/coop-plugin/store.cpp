@@ -267,6 +267,7 @@ int OwnScratchStateBytes(const void* rec, const std::string& name, const std::st
 void ApplyRemoteGoneImpl(const std::string& worldId, long long stamp, const char* from, int discard = 0);   /* P4e: defined at coop scope below, used by the store-link receive; T-850: discard = the gone is marked DISCARD (no deleted mark) */
 }
 namespace coop {
+int OwnStoreLookupLoadRefused();
 int PreloadHoldsTitleLoad(); void PreloadNoRequest(); void PreloadNoteLoad(const std::string& key, int isZone); void PreloadReleased();   /* T-346 slice 1: defined at coop scope beside StoreFeedTick; the pump and the two load detours call them */
 int AfSettleStep(DWORD now, int linkOk); void AfSettleDrop(const char* why); void AfSettleWorldStarted(long world);   /* T-1429 s2 fold 1: the pre-load's area settle (defined with AREA_FRESH); fold 8: its after-load step at the world-started edge (ClockNoteEpoch) */
 int PreloadHoldsNewGame(const std::string& start); int PreloadNewGameGatePassed(); void PreloadNewGameLetGo(); int PreloadLinkGoneForGood(); void ImportRefusedCleanup(const char* road);   /* T-1365: a NEW GAME held at the pump as a load is (defined beside PreloadHoldsTitleLoad) */
@@ -3206,7 +3207,7 @@ int AreaNamedSlotsOf(const std::string& zoneId, const ZoneSwapEntry& sw, std::ve
    yet, or this game's player-faction id is not readable yet - the AREA_DONE (StoreAreaDoneXY) is the event that ends the wait. The
    owners found are added to the area's named players (g_areaNamed), so the stand-in pass makes their stand-ins and the owner gate
    waits for them. */
-struct AreaPieceOwners { long long writtenAt; unsigned long long seq; long pcrGen; int complete; coopowner::PieceOwnerMap byState; std::vector<int> slots; int unresolved; int refs; AreaPieceOwners() : writtenAt(0), seq(0), pcrGen(-1), complete(0), unresolved(0), refs(0) {} };
+struct AreaPieceOwners { long long writtenAt; unsigned long long seq; long pcrGen; int complete, localSlot; coopowner::PieceOwnerMap byState; std::vector<int> slots; int unresolved; int refs; AreaPieceOwners() : writtenAt(0), seq(0), pcrGen(-1), complete(0), localSlot(-1), unresolved(0), refs(0) {} };
 std::map<std::string, AreaPieceOwners> g_areaPieceOwners;   /* cleared at every world load (StoreFeedOffAtLoad); an entry is redone when its record version or the piece table (BuildPieceRecordsGen) moves */
 long long g_areaPieceWaits = 0, g_areaPieceResolved = 0, g_zoneOwnerlessBuildings = 0;
 /* `final` (T-1443 fold 3, F1385 SHOULD 1): the read cannot wait - a world load's read (never held) or one the hold did not keep:
@@ -3216,7 +3217,8 @@ int AreaPieceOwnersOf(const std::string& zoneId, const ZoneSwapEntry& sw, int fi
 {
     std::map<std::string, AreaPieceOwners>::iterator c = g_areaPieceOwners.find(zoneId);
     const long gen = coop::BuildPieceRecordsGen();
-    if (c == g_areaPieceOwners.end() || c->second.writtenAt != sw.writtenAt || c->second.seq != sw.seq || c->second.pcrGen != gen || (c->second.complete == 0 && final == 0))
+    const int localSlot = MySlotForWire();
+    if (c == g_areaPieceOwners.end() || c->second.writtenAt != sw.writtenAt || c->second.seq != sw.seq || c->second.pcrGen != gen || c->second.complete == 0 || c->second.localSlot != localSlot)
     {
         int zx = 0, zy = 0;
         if (zonerec::ZoneRecIdParse(zoneId, &zx, &zy) == 0) return 0;
@@ -3227,10 +3229,12 @@ int AreaPieceOwnersOf(const std::string& zoneId, const ZoneSwapEntry& sw, int fi
         if (done == 0 && final == 0) { ++g_areaPieceWaits; return 0; }
         std::vector<coopowner::PlayerPieceRef> refs;
         std::vector<char> b;
+        bool parsed = false;
         if (sidKnown && !sw.file.empty() && ReadFileBytes(sw.file, &b) && !b.empty())
         {
             zonekeep::Container ct; std::string why;
-            if (zonekeep::ParseContainer((const unsigned char*)&b[0], b.size(), &ct, &why)) coopowner::PlayerPieceRefsOf(ct, std::string(sidbuf), &refs);
+            parsed = zonekeep::ParseContainer((const unsigned char*)&b[0], b.size(), &ct, &why);
+            if (parsed) coopowner::PlayerPieceRefsOf(ct, std::string(sidbuf), &refs);
         }
         std::map<std::string, int> owners;
         for (size_t i = 0; i < refs.size(); ++i)
@@ -3239,13 +3243,13 @@ int AreaPieceOwnersOf(const std::string& zoneId, const ZoneSwapEntry& sw, int fi
             if (pid.empty()) continue;
             int px = 0, py = 0;
             if (piecerec::PieceRecIdParse(pid, &px, &py, 0, 0, 0, 0) != 0 && (px != zx || py != zy) && coop::StoreAreaDoneXY(px, py, coop::StoreSnapshotApplied(), coop::kAreaGateAreaRead) == 0) done = 0;
-            int removed = 0;
-            const int o = coopowner::PieceOwnerOfHeld(coop::BuildPieceRecordOwner(pid, &removed), removed);
+            const int o = coop::BuildPieceRecordOwner(pid);
             if (o >= 0) owners[pid] = o;
         }
-        AreaPieceOwners e; e.writtenAt = sw.writtenAt; e.seq = sw.seq; e.pcrGen = gen; e.complete = (done != 0 && sidKnown) ? 1 : 0;   /* fold 3b (F1389 NIT 1): an answer made without this game's faction id is never complete */
+        AreaPieceOwners e; e.writtenAt = sw.writtenAt; e.seq = sw.seq; e.pcrGen = gen; e.localSlot = localSlot;
+        e.complete = (done != 0 && parsed) ? 1 : 0;
         int un = 0;
-        if (coopowner::ResolvePieceOwners(refs, owners, done, final, MySlotForWire(), &e.byState, &e.slots, &un) == 0) { ++g_areaPieceWaits; return 0; }
+        if (coopowner::ResolvePieceOwners(refs, owners, done, final, localSlot, &e.byState, &e.slots, &un) == 0) { ++g_areaPieceWaits; return 0; }
         e.unresolved = un; e.refs = (int)refs.size();
         ++g_areaPieceResolved;
         g_areaPieceOwners[zoneId] = e;
@@ -16950,8 +16954,7 @@ int ZoneOwnWorkCheck(const std::string& zoneId, const std::vector<char>* own, co
             {   /* T-1391 fix A2 fold 1 (F1807): a piece's item is this game's own work only when the piece record held here does not name
                    another player (coopowner::ScanMineOf, as the zone scan asks) - another player's piece changed in this game's save (the
                    engine's town rule re-owned it, T2748 A:31928) is not this game's to carry */
-                int prm = 0;
-                const int pown = coopowner::PieceOwnerOfHeld(coop::BuildPieceRecordOwner(piecerec::MakePieceRecId(recKey), &prm), prm);
+                const int pown = coop::BuildPieceRecordOwner(piecerec::MakePieceRecId(recKey));
                 if (coopowner::ScanMineOf(1, pown, ownSlot) == coopowner::kSmOtherRecord)
                 {
                     ++nCarried;
@@ -22796,6 +22799,14 @@ int ClearSaveRequestCodePod(void* saveMgr)
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
+/* A successful cancellation ends this request immediately, including a rapid retry before an idle pump frame. */
+int ClearLoadRequestCode(void* saveMgr)
+{
+    const int result = ClearSaveRequestCodePod(saveMgr);
+    if (result == 1) coop::PreloadNoRequest();   /* End the whole preload, so an immediate retry cannot reuse Released state. */
+    return result;
+}
+
 
 /* THE PENDING KEY WRITE (review-p7b H-1), NOW A RING (review-p7l M-1).
    IT USED TO BE ONE SLOT, AND THE REASON WRITTEN FOR THAT WAS WRONG. The old comment said "the engine has one:
@@ -23099,6 +23110,7 @@ int ProfileLoadGate(int kind, const std::string& name)
     const char* joinWhere = kind == coopprof::kProfReqNewGame ? "a NEW GAME asked" : "a load asked";
     if (g_profSaveFolder.empty()) return (StoreJoinViaWorld() && JoinGateCheck(joinWhere, true) != 0) ? 1 : 0;
     ResetCarryEndIfSaved("a load or import asked");   /* T-36: a reset world folder saved since ends the carry before the gate asks */
+    if (OwnStoreLookupLoadRefused() != 0) return 1;   /* S02: an unreadable old store is not a new profile. */
     if (coopprof::ProfileResetImportPass(kind, name, g_profSaveFolder, ResetCarryLive(), g_resetCarryFolder, g_resetCarryForFolder, g_resetCarryNewId, HeldWorldId()))
     {   /* T-36: the import the reset decided (ResetCarryAtWelcome, posted by StoreResetCarryPost) - its saves go to the decided folder */
         ++g_resetCarryGatePassed;
@@ -24286,7 +24298,7 @@ int LoadRefusedLinked(void* self)
     std::string line("You can't load a save during a multiplayer game. Your save loads when you join.");   /* ui5b: the current behaviour until PP6's automatic load (T-201 PP6' fold: kLoadRefusedAutoText was removed - nothing showed it) */
     const int r = ShowGameMessagePod(&line);
     if (r == 1) ++g_loadMsgShown; else if (r == 0) ++g_loadMsgSkipped; else ++g_loadMsgFaulted;
-    const int cleared = ClearSaveRequestCodePod(self);   /* as the refusal below: no request may be left pending */
+    const int cleared = ClearLoadRequestCode(self);   /* as the refusal below: no request may be left pending */
     if (cleared == 1) return 2;
     ++g_loadRefusedLinkedClearFailed;
     return 1;   /* the engine clears the request in its own tail (its generic "Failed to load game" box shows too) */
@@ -24305,7 +24317,11 @@ int LoadGamePrepared(void* self, const void* folder, const void* name)
         void Ended(long genAtPrepare) { coop::BuildDiscoveredLoadEnded(genAtPrepare); coop::ItemsBoxOwedLoadEnded(genAtPrepare); RaidLentLoadEnded(genAtPrepare); coop::OwnNewSqLoadEnded(); }
     } ops;
     ops.self = self; ops.folder = folder; ops.name = name;
-    return baseshow::DiscLoadRun(&ops);
+    const int result = baseshow::DiscLoadRun(&ops);
+    /* A failed engine load never reaches the world-started edge that settles these leases.
+       Return them now, while the same link can still serve games waiting to create these areas. */
+    if (result != 0) AfSettleDrop("the engine did not load the settled save");
+    return result;
 }
 int LoadGameBody(void* self, const void* folder, const void* name)
 {
@@ -24371,7 +24387,7 @@ int LoadGameBody(void* self, const void* folder, const void* name)
            recoverable without restarting the game. No path out of this function leaves a request pending.
            orig is NOT called either way, so GameWorld::resetGame - which lives inside it - never runs and the
            world the player is standing in is untouched. */
-        const int cleared = ClearSaveRequestCodePod(self);
+        const int cleared = ClearLoadRequestCode(self);
         g_lastRefuseCleared = (cleared == 1) ? 1 : 0;   /* P7q (review-p7l M-4): the discriminator for the next entry */
         if (cleared == 1) { ++g_loadRefusedRequestCleared; return 2; }
         ++g_loadRefusedRequestClearFailed;
@@ -24550,7 +24566,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
                 DebugLog("[SAVE] new game refused in multiplayer - the world is left as it is (handNewGamesRefused=" + N(g_handNewGameRefused) + ")");
             }
         }
-        const int cleared = ClearSaveRequestCodePod(self);
+        const int cleared = ClearLoadRequestCode(self);
         if (cleared != 1) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }
         g_pumpRefusalUncleared = 0;
         if (LoadingScreenOffPod() == 1) ++g_loadRefuseLoadingScreenOff; else ++g_loadingScreenOffFailed;   /* 0x6E1E00(&ForgottenGUI, 0) */
@@ -24571,7 +24587,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
                 if (connV == coopjoin::kLoadConnRefusedWorld) coop::LoadRefusedWorldSay("the save-request pump");
                 if (LoadRefusedLinked(self) != 2) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }
             }
-            else if (ClearSaveRequestCodePod(self) != 1) { ++g_pumpClearFailed; return; }
+            else if (ClearLoadRequestCode(self) != 1) { ++g_pumpClearFailed; return; }
             g_pumpRefusalUncleared = 0;
             if (LoadingScreenOffPod() == 1) ++g_loadRefuseLoadingScreenOff; else ++g_loadingScreenOffFailed;
             return;
@@ -24613,7 +24629,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
                the loading screen off, the existing CAN'T JOIN box (CAN'T HOST for the hosting game); PreloadRefuse / SpImportPumpCommit
                said why, once; what its post armed is dropped (ImportRefusedCleanup) */
             ++g_loadRefusedAtPump;
-            const int cleared = ClearSaveRequestCodePod(self);
+            const int cleared = ClearLoadRequestCode(self);
             if (cleared != 1) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }   /* offered again next frame and refused again, said once - still armed */
             ImportRefusedCleanup(impHold == 2 ? "the records wait: the link is gone for good" : "the options-list wait: the link is gone for good");   /* re-check 2 M2: only once cleared */
             g_pumpRefusalUncleared = 0;
@@ -24626,7 +24642,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
                "Couldn't load your game." (coopui::kLoadFailText - the load could not be posted; re-check NIT: not the gate's generic line) */
             ++g_loadRefusedAtPump;
             if (g_pumpRefusalUncleared == 0) { g_loadRefuseLine = coopui::kLoadFailText; SayRefusedOnScreen(); }
-            const int cleared = ClearSaveRequestCodePod(self);
+            const int cleared = ClearLoadRequestCode(self);
             if (cleared != 1) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }   /* still armed: refused again next frame, said once */
             ImportRefusedCleanup("the switch word could not be decided again");   /* re-check 2 M2: only once cleared */
             g_pumpRefusalUncleared = 0;
@@ -24642,7 +24658,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
         {
             ++g_loadRefusedAtPump;
             if (g_pumpRefusalUncleared == 0) SayRefusedOnScreen();   /* F2: once per refusal */
-            const int cleared = ClearSaveRequestCodePod(self);
+            const int cleared = ClearLoadRequestCode(self);
             if (cleared != 1) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }
             if (reqCode == coopprof::kProfReqImport) ImportRefusedCleanup("the profile gate refused it");   /* T-1399 fold (re-check LOW 2; re-check 2 M2: only once cleared) */
             g_pumpRefusalUncleared = 0;
@@ -24669,7 +24685,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
                    screen off, the existing CAN'T JOIN box (CAN'T HOST for the hosting game), and the NEW GAME window shown again so the
                    title is usable (F1); nothing starts */
                 ++g_loadRefusedAtPump;
-                const int cleared = ClearSaveRequestCodePod(self);
+                const int cleared = ClearLoadRequestCode(self);
                 if (cleared != 1) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }   /* offered again next frame and refused again, said once */
                 g_pumpRefusalUncleared = 0;
                 if (LoadingScreenOffPod() == 1) ++g_loadRefuseLoadingScreenOff; else ++g_loadingScreenOffFailed;   /* 0x6E1E00(&ForgottenGUI, 0) */
@@ -24688,7 +24704,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
         {   /* T-1279 fold (review finding 1): the link is down and no dial is pending - refused as the join gate refuses a load: the
                request cleared, the loading screen off, the existing CAN'T JOIN box (CAN'T HOST for the hosting game); never the save file */
             ++g_loadRefusedAtPump;
-            const int cleared = ClearSaveRequestCodePod(self);
+            const int cleared = ClearLoadRequestCode(self);
             if (cleared != 1) { ++g_pumpClearFailed; g_pumpRefusalUncleared = 1; return; }   /* offered again next frame and refused again, said once */
             g_pumpRefusalUncleared = 0;
             if (LoadingScreenOffPod() == 1) ++g_loadRefuseLoadingScreenOff; else ++g_loadingScreenOffFailed;   /* 0x6E1E00(&ForgottenGUI, 0) */
@@ -24701,7 +24717,7 @@ void SaveRequestPumpBody(void* self, void* a2, void* a3, void* a4)
             ++g_loadRefusedAtPump;
             const int heldForOperator = g_loadRefuseQuiet;   /* T-967: a load HELD for the world's operator, not failed - read before SayRefusedOnScreen clears it */
             if (g_pumpRefusalUncleared == 0) SayRefusedOnScreen();   /* T-201 PP6' fold (F2): once per refusal */
-            const int cleared = ClearSaveRequestCodePod(self);
+            const int cleared = ClearLoadRequestCode(self);
             if (cleared != 1)
             {
                 g_pumpRefusalUncleared = 1;
@@ -36346,7 +36362,7 @@ static std::string OwnStoreFindById(const std::string& top, const std::vector<st
    its players' records are there when it is played again. The copy is made under a temporary name and renamed into place, so a copy
    that stopped is never taken for the reset world's store; a temporary folder an earlier copy left is moved aside first (never
    deleted). MAIN THREAD. */
-static std::string OwnStoreFindByRecordedId(const std::string& top, const std::string& worldId, const std::string& profileId);   /* T-1505: below */
+static std::string OwnStoreFindByRecordedId(const std::string& top, const std::string& worldId, const std::string& profileId, bool* incomplete = 0);   /* T-1505: below */
 void ResetCarryRekey()
 {
     if (g_resetCarryRekeyOwed == 0 || !ResetCarryLive()) return;
@@ -36442,26 +36458,39 @@ void ResetCarryRekey()
    the current name's store is used. Decided once per
    store name and save folder. MAIN THREAD. */
 long long g_ownStoreByIdElsewhere = 0;
+bool g_ownStoreLookupUnreadable = false;   /* MAIN THREAD: refreshed by every automatic store selection. */
 /* T-1505: A RECORDS STORE BY THE WORLD ID ITS own.index RECORDS (coopown::IndexHeadRead / StoreByRecordedIdPick): every mp-* store in
    top whose index's second line names worldId and whose identity line names profileId - the newest index of several. Reached when no
    store named for a name the world had is there (a world renamed with RENAME WORLD: the save's key file names the new name after the
    first session, the store keeps the name it was made under). "" = none. MAIN THREAD. */
-static std::string OwnStoreFindByRecordedId(const std::string& top, const std::string& worldId, const std::string& profileId)
+static std::string OwnStoreFindByRecordedId(const std::string& top, const std::string& worldId, const std::string& profileId, bool* incomplete)
 {
+    if (incomplete != 0) *incomplete = false;
     std::vector<coopown::StoreIdSeen> c;
     U8FindData fd; HANDLE h = U8FindFirstFile((top + "\\mp-*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return std::string();
+    if (h == INVALID_HANDLE_VALUE)
+    {
+        const DWORD e = ::GetLastError();
+        if (incomplete != 0 && e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND && e != ERROR_NO_MORE_FILES) *incomplete = true;
+        return std::string();
+    }
     do
     {
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) continue;
         const std::string ip = top + "\\" + fd.cFileName + "\\" + coopown::IndexFile();
         U8FindData xf; HANDLE xh = U8FindFirstFile(ip.c_str(), &xf);
-        if (xh == INVALID_HANDLE_VALUE) continue;
+        if (xh == INVALID_HANDLE_VALUE)
+        {
+            const DWORD e = ::GetLastError();
+            if (incomplete != 0 && e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) *incomplete = true;
+            continue;
+        }
         ::FindClose(xh);
         std::ifstream f(U8W(ip.c_str()).c_str(), std::ios::binary);
-        if (!f) continue;
+        if (!f) { if (incomplete != 0) *incomplete = true; continue; }
         std::string head(1024, '\0');
         f.read(&head[0], (std::streamsize)head.size()); head.resize((size_t)f.gcount());
+        if (f.bad()) { if (incomplete != 0) *incomplete = true; continue; }
         coopown::StoreIdSeen e;
         std::string w;
         if (!coopown::IndexHeadRead(head, &w, &e.profile, &e.worldId) || e.worldId.empty()) continue;
@@ -36469,7 +36498,9 @@ static std::string OwnStoreFindByRecordedId(const std::string& top, const std::s
         e.when = ((unsigned long long)xf.ftLastWriteTime.dwHighDateTime << 32) | xf.ftLastWriteTime.dwLowDateTime;
         c.push_back(e);
     } while (U8FindNextFile(h, &fd));
+    const DWORD scanError = ::GetLastError();
     ::FindClose(h);
+    if (incomplete != 0 && scanError != ERROR_NO_MORE_FILES) *incomplete = true;
     const int at = coopown::StoreByRecordedIdPick(c, worldId, profileId);
     return at < 0 ? std::string() : c[(size_t)at].store;
 }
@@ -36490,7 +36521,14 @@ static std::string OwnStoreByIdElsewhere(const std::string& key, const std::stri
     s_found = OwnStoreFindById(top, cands, keys, HeldWorldId(), HeldWorldUpgraded(), g_profSaveFolder, named, legacy, &how);
     if (s_found.empty())
     {   /* T-1505: a world renamed since the store was made - the store's own.index records the world's id */
-        s_found = OwnStoreFindByRecordedId(top, HeldWorldId(), g_profPickedId);
+        bool incomplete = false;
+        s_found = OwnStoreFindByRecordedId(top, HeldWorldId(), g_profPickedId, &incomplete);
+        if (incomplete)
+        {
+            s_for.clear(); s_found.clear();   /* Retry; never cache an interrupted search as absence. */
+            g_ownStoreLookupUnreadable = true;
+            return std::string();
+        }
         if (!s_found.empty()) how = "its own.index records this world's id";
     }
     if (!s_found.empty())
@@ -36504,6 +36542,7 @@ static std::string OwnStoreByIdElsewhere(const std::string& key, const std::stri
 }
 std::string OwnAutoStoreWant()
 {
+    g_ownStoreLookupUnreadable = false;
     if (!SaveRedirectWanted()) { g_ownStoreById.clear(); return std::string(); }
     ResetCarryRekey();   /* T-36: a store carried into the reset world is copied before its name is used */
     const std::string key = coopworld::WorldOrDefault(ConfigWorldKey(), 0);
@@ -36513,6 +36552,7 @@ std::string OwnAutoStoreWant()
     const std::string named = coopown::PlayerStoreName(key, g_profPickedId, held);
     g_ownStoreById = named;
     const std::string elsewhere = OwnStoreByIdElsewhere(key, named, legacy);   /* T-36: this world's store under an earlier name of the world */
+    if (g_ownStoreLookupUnreadable) { g_ownStoreById.clear(); return std::string(); }
     if (!elsewhere.empty()) { g_ownStoreById = elsewhere; return elsewhere; }
     if (!HeldWorldUpgraded()) return named;
     static std::string s_tried, s_kept;
@@ -36553,6 +36593,40 @@ std::string OwnAutoStoreWant()
              + ") - used as it is for this session");
     return legacy;
 }
+/* One failed own-record take belongs to its pending load, not to the latest successful lookup. */
+std::string g_ownStoreLookupFailedFor;
+std::string OwnStoreLookupTarget()
+{
+    return ConfigWorldKey() + "\n" + HeldWorldId() + "\n" + g_profPickedId + "\n" + g_profSaveFolder;
+}
+void OwnStoreLookupLoadGone()
+{
+    g_ownStoreLookupFailedFor.clear();
+}
+void OwnStoreLookupFailForLoad()
+{
+    g_ownStoreLookupFailedFor = OwnStoreLookupTarget();
+}
+/* Existing profile/load gate refusal, not an unbounded preload hold. Automatic open gets no store
+   while discovery is incomplete; a load must not treat that as "no records yet" and enter anyway. */
+int OwnStoreLookupLoadRefused()
+{
+    if (ConfigOwnSave() != 1 || !SaveRedirectWanted()) { OwnStoreLookupLoadGone(); return 0; }
+    if (g_ownStoreLookupFailedFor != OwnStoreLookupTarget()) OwnStoreLookupLoadGone();
+    const std::string want = OwnAutoStoreWant();
+    if (g_ownStoreAuto == 0 && !g_ownStoreName.empty() && g_ownStoreName != want) { OwnStoreLookupLoadGone(); return 0; }
+    if (g_ownStoreLookupUnreadable) OwnStoreLookupFailForLoad();
+    if (g_ownStoreLookupFailedFor.empty()) return 0;
+    g_loadRefuseQuiet = 0;
+    g_loadRefuseLine = "Your multiplayer profile index could not be read. Close any program using it and try joining again.";
+    /* The title screen has no in-world message sink. Publish through the existing profile notice
+       too, including a fresh sequence for another failed request with the same explanation. */
+    g_profNotice.clear();
+    ProfileNotice(g_loadRefuseLine);
+    ErrorLog("[SAVE] LOAD REFUSED (unreadable profile index): " + g_loadRefuseLine);
+    return 1;
+}
+
 /* T-885 piece 2 (ownupload.cpp's take): MAIN THREAD. */
 bool OwnTakeDirIs(const std::string& want)
 {
@@ -36565,7 +36639,15 @@ int OwnTakeStoreReady(std::string* wantOut)
     wantOut->clear();
     if (ConfigOwnSave() != 1 || !SaveRedirectWanted()) return 0;
     const std::string want = OwnAutoStoreWant();
-    if (want.empty()) return 0;
+    if (want.empty())
+    {
+        if (g_ownStoreLookupUnreadable && !(g_ownStoreAuto == 0 && !g_ownStoreName.empty()))
+        {
+            OwnStoreLookupFailForLoad();
+            return -2;   /* No take ran: the profile gate must refuse this request even if the index unlocks. */
+        }
+        return 0;
+    }
     *wantOut = want;
     if (g_ownStoreAuto == 0 && !g_ownStoreName.empty() && g_ownStoreName != want) return 0;   /* a test's store (`ownsave <name>`) is left alone */
     if (OwnTakeDirIs(want)) return 1;

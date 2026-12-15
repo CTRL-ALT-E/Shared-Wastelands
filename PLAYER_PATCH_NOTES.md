@@ -1,54 +1,32 @@
 # Player patch notes
 
-These notes explain the changes in CTRL-ALT-E's experimental fork of Shared Wastelands, originally created by Melaus. They describe confirmed fixes; broader reported problems are still being investigated.
+## Windows test patch - safer recovery and clearer multiplayer menus
 
-## Test version 2026.12.12.1 — December 12, 2026
+### Saves and reconnecting
 
-[Download the Windows test version](https://github.com/CTRL-ALT-E/Shared-Wastelands/releases/tag/sw-test-2026.12.12.1). Both players should use the same package.
+- If your saved multiplayer profile is temporarily unreadable, joining now stops safely and shows an explanation you can act on. The message stays visible after the failed connection closes.
+- Closing the program holding that file and trying the same world again starts a fresh recovery attempt. The game keeps the existing profile records instead of creating an empty replacement folder for a renamed world.
+- A failed load now releases the temporary area reservations it acquired, so a world that never finished loading does not keep those areas reserved. Rapid retries also clear the previous attempt's loading state.
+- Ownership lookups retry incomplete reads and refresh when the game's assigned network slot changes. This is a narrow consistency fix; shared doors, storage and beds still need dedicated gameplay testing.
 
-### Finding your friends is easier
+### Hosting and joining
 
-You can double-click a world to host it, a hosting friend to join them, or a friend to invite them. Enter also works when the list has keyboard focus. These shortcuts use the same checks as the existing buttons.
+- Join leads with Steam friend worlds. Direct-address joining remains available in an expandable section for LAN and manual connections.
+- Host keeps the selected world and password easy to find. Port and keep-running controls are under Advanced; Rename, Reset and Delete are grouped under Manage world with their existing confirmations.
+- The experimental notice is smaller and stays out of multiplayer dialogs. Primary actions are easier to distinguish from secondary and disabled buttons, while retaining Kenshi's native style.
+- Expanded controls reserve space for the explanatory text. Small control areas can scroll rather than overlap the helper paragraph or management buttons.
+- Steam discovery and access are separate: being discoverable to friends does not restrict entry. Existing passwords and player-access lists remain enforced. This patch keeps the existing Steam networking and invite paths.
 
-**Why it helps:** fewer steps to start playing together. Steam friend sessions still use the existing Steam connection system; LAN and direct connections remain available. Passwords and access rules still apply.
+### What was verified
 
-### Joining a friend will no longer send you to an old address
+- In an isolated game, a locked renamed-profile index produced the visible actionable refusal. After unlocking it, the same running game recovered one character, 1,000 cats, and saved research, map and faction data. No empty replacement store appeared; the disposable save and normal exit completed.
+- The real Host and Join handlers and menu layouts were checked locally. Host was visually checked at the reported 1128 x 634 render size and the launcher's minimum supported 1024 x 768 mode. Expanded Manage world and helper text do not overlap; Join, direct-address and Advanced controls remain accessible.
+- Windows v100 builds and 2,423 native tests passed, with two existing optional-evidence skips. Focused production-code regressions cover failed reads, request cleanup, repeated notices, ownership lookups, interrupted record writes, menu enable guards and compact layout bounds.
 
-If the Steam host disappears while you are trying to join, the game now reports that the host is unavailable instead of trying a previously saved direct address.
+The downloadable package uses portable build labels and manifests; private development paths are excluded. Diagnostic checks and build freshness checks remain enabled.
 
-**Why it helps:** the game will not silently try a different connection from the one you selected. Ask your friend to host again, then retry.
+### What remains untested
 
-### Reconnecting to same-named worlds is safer
+This candidate has not had a new two-player Steam invite/relay session. Populated Steam friend lists, Internet hosting, broad mod combinations, reset/import gameplay, and shared-base permissions need further acceptance testing. Local engine-handler tests are not proof that every multiplayer situation works.
 
-Two different worlds with the same name could confuse the save checks and make a correct save look too old to load. The game now checks which world a save actually belongs to.
-
-**Why it helps:** another world's save should no longer cause this particular reconnect refusal. This prevents new occurrences; it does not automatically repair a world already affected by the problem.
-
-### Fixed one cause of newly loaded areas failing to synchronize
-
-A player given permission to save a newly created area could be refused by a second permission check before the area-owner information arrived. That specific conflict is fixed.
-
-**Why it helps:** the initial area save can reach the server through its intended path. This does not mean every report of invisible walls or missing buildings has been fixed.
-
-### Fixed one unnecessary NPC reload/error path
-
-Some saved NPC groups were treated as needing an immediate reload before the game had finished preparing them. They now continue through the normal loading path.
-
-**Why it helps:** avoids the confirmed premature reload decision and its misleading Q12 error. Missing unique NPCs and broader combat/AI problems still need separate tests.
-
-### Other reliability work
-
-A missing result in the access-rule refresh code was corrected. Existing password and access-list rules remain enforced.
-
-For people testing alone, an optional launcher creates two separate test game copies, player identities and save locations. It was tested without changing the installed game or normal saves.
-
-### What still needs testing
-
-- Steam invites and Internet sessions between two separate accounts.
-- Large-save growth and infinite loading. We measured backup accumulation, but have not proved or fixed the reported load-blocking growth.
-- Building ownership, teammate door/storage/bed permissions, power and restored jobs.
-- Item loss/duplication and broader NPC, combat and world-state reports.
-
-Two games on one PC successfully saved and reconnected in local tests. That is useful evidence, but it is not proof that every multiplayer situation works. Use separate test copies and disposable worlds while this remains experimental.
-
-For technical evidence, see [VALIDATION.md](VALIDATION.md). For detailed changes, see [PATCH_NOTES.md](PATCH_NOTES.md).
+Use a disposable game copy and world for this test patch. No save-format migration or automatic cleanup of recovery copies is included. Existing upstream history, licenses and attribution are retained.

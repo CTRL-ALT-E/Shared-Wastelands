@@ -70,6 +70,8 @@
 
 #include "coop_log.h"
 #include <mygui/MyGUI_Gui.h>
+#include <mygui/MyGUI_ScrollView.h>
+#include "../common/foldedmenu.h"
 #include <mygui/MyGUI_Widget.h>
 #include <mygui/MyGUI_Button.h>
 #include <mygui/MyGUI_TextBox.h>
@@ -576,6 +578,7 @@ static long g_noticeFailStreak = 0;
 
 enum UiActionCode
 {
+    kActPreviewAddress=1001, kActPreviewAdvanced=1002, kActPreviewManage=1003,
     kActNone = 0, kActToggle = 1, kActClose = 2, kActGo = 3, kActPaste = 4,
     kActModeHost = 5, kActModeJoin = 6, kActNotebookMine = 7, kActNotebookFar = 8, kActBack = 9,
     /* mp3: the Host a game screen.  7 and 8 (the two helper ticks) are no longer on screen and are never queued. */
@@ -616,6 +619,7 @@ inline int UiActionCodesUnique(int a)
 {
     switch (a)
     {
+    case kActPreviewAddress: case kActPreviewAdvanced: case kActPreviewManage:
     case kActNone: case kActToggle: case kActClose: case kActGo: case kActPaste:
     case kActModeHost: case kActModeJoin: case kActNotebookMine: case kActNotebookFar: case kActBack:
     case kActWorldPick: case kActWorldPick + 1: case kActWorldPick + 2: case kActWorldPick + 3: case kActWorldPick + 4:
@@ -883,6 +887,9 @@ static void OnMultiplayerClicked(MyGUI::Widget* /*sender*/)
 static void OnCoopBackClicked(MyGUI::Widget*)         { UiQueue(kActBack); }    /* mp1: Back - a screen back, and off the Multiplayer screen it closes */
 static void OnCoopGoClicked(MyGUI::Widget*)           { UiQueue(kActGo); }
 static void OnCoopPasteClicked(MyGUI::Widget*)        { UiQueue(kActPaste); }
+static void OnPreviewAddress(MyGUI::Widget*) { UiQueue(kActPreviewAddress); }
+static void OnPreviewAdvanced(MyGUI::Widget*) { UiQueue(kActPreviewAdvanced); }
+static void OnPreviewManage(MyGUI::Widget*) { UiQueue(kActPreviewManage); }
 static void OnFriendRefreshClicked(MyGUI::Widget*)    { UiQueue(kActFriendRefresh); }   /* JOIN GAME's REFRESH */
 static void OnFriendListPicked(MyGUI::MultiListBox*, size_t) { UiQueue(kActFriendPick); }   /* JOIN GAME's friends list */
 static void OnInviteOpenClicked(MyGUI::Widget*)       { UiQueue(kActInviteOpen); }   /* HOSTING's INVITE FRIENDS */
@@ -1704,8 +1711,10 @@ static void PanelPushStatus(MyGUI::Gui* gui, int force)
 /* ui5b: PanelLayout (below) is declared above PanelPushStatus (ui5c), which runs it too. */
 /* T-201 N1b: HOST / JOIN's own conditions (no press in progress, not linked on JOIN GAME, a picked world and no reset running on HOST GAME) -
    PanelNameCheck adds the name's. */
+static bool g_previewAddress = false, g_previewAdvanced = false, g_previewManage = false;
 static bool PanelGoAllowed()
 {
+    if (g_panelScreen == 2 && !g_previewAddress && g_friendSelId == 0) return false;
     const bool joinedLive = (g_panelMode == 1 && g_panelScreen == 2 && ConfigRole() == kRoleClient && StoreWelcomedThisLink() != 0 && StoreLinkIsUp());
     return g_pressBusy == 0 && !joinedLive
         && (g_panelScreen != 1 || coopui::WorldButtonLit(g_worldSel.empty() ? 0 : 1, g_resetProc != 0 ? 1 : 0) != 0);   /* the keep-running box asks no password (owner 1508 b) */
@@ -2814,6 +2823,8 @@ static void PanelPush(MyGUI::Gui* gui)
     g = UiFind(gui, n.landGroup); if (g) g->setVisible(g_panelScreen == 0);
     g = UiFind(gui, n.hostGroup); if (g) g->setVisible(g_panelScreen == 1);
     g = UiFind(gui, n.joinGroup); if (g) g->setVisible(g_panelScreen == 2);
+    g = UiFind(gui, "SWHostBodyScroll"); if (g) g->setVisible(g_panelScreen == 1);
+    g = UiFind(gui, "SWJoinBodyScroll"); if (g) g->setVisible(g_panelScreen == 2);
     g = UiFind(gui, n.nameLabel); if (g) g->setVisible(g_panelScreen == 1 || g_panelScreen == 2);   /* T-201 N1b (owner 166) */
     g = UiFind(gui, n.nameEdit);  if (g) g->setVisible(g_panelScreen == 1 || g_panelScreen == 2);   /* T-201 N1b: the hint's is PanelLayout's */
     g = UiFind(gui, n.dlgGroup);  if (g) g->setVisible(g_panelScreen == 3 || g_panelScreen == 4 || g_panelScreen == 8 || (g_panelScreen == 7 && g_profDlg != 0));   /* prof3: its two dialogs; T-290: PASSWORD REQUIRED */
@@ -2873,7 +2884,7 @@ static void PanelPush(MyGUI::Gui* gui)
     /* T-201 N1: while a press is in progress HOST / JOIN and everything above the status are greyed and BACK reads CANCEL. */
     const bool pressBusy = (g_pressBusy != 0 || g_loadStage != 0);   /* T-201 PP6': the press carries on through the load */
     const bool joinedLive = (g_panelMode == 1 && g_panelScreen == 2 && ConfigRole() == kRoleClient && StoreWelcomedThisLink() != 0 && StoreLinkIsUp());   /* T-201 N1 fold: JOIN would drop the session */
-    if (b) { b->setCaption(MyGUI::UString(g_panelMode == 0 ? "HOST" : "JOIN")); b->setEnabled(PanelGoAllowed()); }   /* mp3: Host waits for a picked world; T-201 N1b: PanelNameCheck (below) adds the name */
+    if (b) { b->setCaption(MyGUI::UString(g_panelMode == 0 ? "HOST WORLD" : "JOIN WORLD")); b->setEnabled(PanelGoAllowed()); }   /* mp3: Host waits for a picked world; T-201 N1b: PanelNameCheck (below) adds the name */
     b = UiBtn(gui, n.closeBtn);   if (b) { b->setCaption(MyGUI::UString(pressBusy ? "CANCEL" : "BACK")); b->setEnabled(coopui::LoadCancelAllowed(g_loadStage) != 0); }   /* prof3; T-201 PP6': greyed once Loading / Opening NEW GAME shows */
     g = UiFind(gui, n.hostGroup); if (g) g->setEnabled(!pressBusy);
     g = UiFind(gui, n.joinGroup); if (g) g->setEnabled(!pressBusy && !joinedLive);
@@ -2883,6 +2894,64 @@ static void PanelPush(MyGUI::Gui* gui)
     g_panelTryShown = -1;
     PanelNameCheck(gui);
     PanelPushStatus(gui, 1);
+    // Presentation only: existing edit values and validated actions remain alive while folded.
+    const std::string* addressFields[] = { &n.joinLabel, &n.joinEdit, &n.joinPortLabel, &n.joinPortEdit, &n.pasteBtn };
+    for (size_t i=0;i<5;++i) { g=UiFind(gui,*addressFields[i]); if(g)g->setVisible(g_previewAddress); }
+    const std::string* advancedFields[] = { &n.portLabel, &n.portEdit, &n.keepTick, &n.keepLabel, &n.keepNote };
+    for (size_t i=0;i<5;++i) { g=UiFind(gui,*advancedFields[i]); if(g)g->setVisible(g_previewAdvanced); }
+    const std::string* manageFields[] = { &n.renameBtn, &n.resetBtn, &n.deleteBtn };
+    for (size_t i=0;i<3;++i) { g=UiFind(gui,*manageFields[i]); if(g)g->setVisible(g_previewManage); }
+    b=UiBtn(gui,n.joinByAddrLabel); if(b)b->setCaption(MyGUI::UString(g_previewAddress ? "JOIN BY ADDRESS -" : "JOIN BY ADDRESS +"));
+    // The status paragraph and primary actions keep their own band. Small viewports scroll controls instead of covering it.
+    if (g_panelScreen == 1 || g_panelScreen == 2) {
+        MyGUI::Widget* list=UiFind(gui,g_panelScreen==1?n.worldList:n.friendList);
+        MyGUI::Widget* status=UiFind(gui,n.status);
+        MyGUI::Widget* body=UiFind(gui,g_panelScreen==1?n.hostGroup:n.joinGroup);
+        MyGUI::Widget* scroll=UiFind(gui,g_panelScreen==1?"SWHostBodyScroll":"SWJoinBodyScroll");
+        MyGUI::ScrollView* view=scroll?scroll->castType<MyGUI::ScrollView>(false):0;
+        if(list && status && body && view) {
+            const int top=list->getTop();
+            const int rows=g_panelScreen==1 ? 5+(g_previewAdvanced?4:0)+(g_previewManage?1:0) : 2+(g_previewAddress?2:0);
+            const int bottom=status->getTop()-coopui::PanelGapOf(g_layGeom.rowH);
+            const coopui::FoldedMenuFit fit=coopui::FoldedMenuPack(top,bottom,rows,g_layGeom.rowH);
+            const int row=fit.row,gap=fit.gap;
+            const int viewTop=top>row?top-row:0;
+            const int viewH=bottom>viewTop?bottom-viewTop:1;
+            view->setCoord(0,viewTop,g_layGeom.innerW,viewH);
+            view->setCanvasSize(g_layGeom.innerW,fit.contentH-viewTop);
+            const int width=view->getViewCoord().width;
+            view->setCanvasSize(width,fit.contentH-viewTop);
+            body->setCoord(0,-viewTop,width,fit.contentH);
+            list->setSize(width,fit.listH);
+            int y=top+list->getHeight()+gap;
+            if(g_panelScreen==1) {
+                PanelPlace(gui,n.newWorldBtn,0,y,(width-gap)/2,row);
+                PanelPlace(gui,n.optionsBtn,(width+gap)/2,y,(width-gap)/2,row); y+=row+gap;
+                const std::string* profile[]={&n.hostProfLabel,&n.hostProfValue,&n.hostProfChangeBtn};
+                for(int i=0;i<3;++i){g=UiFind(gui,*profile[i]);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);} y+=row+gap;
+                const std::string* password[]={&n.hostPwLabel,&n.hostPwEdit,&n.hostPwShowBtn};
+                for(int i=0;i<3;++i){g=UiFind(gui,*password[i]);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);} y+=row+gap;
+                b=UiBtn(gui,"SWPreviewAdvanced");if(b){b->setCoord(0,y,width,row);b->setCaption(MyGUI::UString(g_previewAdvanced?"ADVANCED -":"ADVANCED +"));} y+=row+gap;
+                if(g_previewAdvanced){
+                    g=UiFind(gui,n.portLabel);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);g=UiFind(gui,n.portEdit);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);y+=row+gap;
+                    g=UiFind(gui,n.keepTick);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);g=UiFind(gui,n.keepLabel);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);y+=row+gap;
+                    g=UiFind(gui,n.keepNote);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),2*row);y+=2*row+gap;
+                }
+                b=UiBtn(gui,"SWPreviewManage");if(b){b->setCoord(0,y,width,row);b->setCaption(MyGUI::UString(g_previewManage?"MANAGE WORLD -":"MANAGE WORLD +"));b->setVisible(true);} y+=row+gap;
+                if(g_previewManage){const int third=(width-2*gap)/3;PanelPlace(gui,n.renameBtn,0,y,third,row);PanelPlace(gui,n.resetBtn,third+gap,y,third,row);PanelPlace(gui,n.deleteBtn,2*(third+gap),y,third,row);}
+            } else {
+                PanelPlace(gui,n.friendEmpty,12,top+row,width-24,list->getHeight()-row);
+                g=UiFind(gui,n.friendRefreshBtn);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);y+=row+gap;
+                PanelPlace(gui,n.joinByAddrLabel,0,y,width,row);y+=row+gap;
+                if(g_previewAddress){const std::string* address[]={&n.joinLabel,&n.joinEdit,&n.pasteBtn};for(int i=0;i<3;++i){g=UiFind(gui,*address[i]);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);}y+=row+gap;g=UiFind(gui,n.joinPortLabel);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);g=UiFind(gui,n.joinPortEdit);if(g)g->setCoord(g->getLeft(),y,g->getWidth(),row);}
+            }
+            // A vertical scrollbar can reduce the canvas width. Keep right-aligned existing controls inside it.
+            for(size_t i=0;i<body->getChildCount();++i){MyGUI::Widget* child=body->getChildAt(i);if(child->getLeft()+child->getWidth()>width)child->setSize(width>child->getLeft()?width-child->getLeft():1,child->getHeight());}
+        }
+    }
+    const std::string* secondary[] = { &n.closeBtn, &n.friendRefreshBtn, &n.newWorldBtn, &n.optionsBtn, &n.renameBtn, &n.resetBtn, &n.deleteBtn };
+    for(size_t i=0;i<7;++i) { b=UiBtn(gui,*secondary[i]); if(b)b->setTextColour(b->getEnabled()?MyGUI::Colour(.92f,.88f,.79f,1):MyGUI::Colour(.40f,.39f,.36f,1)); }
+    b=UiBtn(gui,n.goBtn); if(b)b->setTextColour(b->getEnabled()?MyGUI::Colour(1,.72f,.35f,1):MyGUI::Colour(.40f,.39f,.36f,1));
 }
 
 /* WIDGETS -> MODULE STATE.  `force` is set on any frame that runs an action, which is the LIVE READ AT
@@ -5893,6 +5962,13 @@ static void PanelApply(MyGUI::Gui* gui, int act, int havePanel)
             if (havePanel) PanelPush(gui);
             return;
         }
+        case kActPreviewAddress: case kActPreviewAdvanced: case kActPreviewManage:
+            if (g_loadStage != 0 || g_pressBusy != 0) return;
+            if (act == kActPreviewAddress && g_panelScreen == 2) g_previewAddress = !g_previewAddress;
+            if (act == kActPreviewAdvanced && g_panelScreen == 1) { g_previewAdvanced = !g_previewAdvanced; g_previewManage = false; }
+            if (act == kActPreviewManage && g_panelScreen == 1) { g_previewManage = !g_previewManage; g_previewAdvanced = false; }
+            if (havePanel) PanelPush(gui);
+            return;
         case kActFriendRefresh:
             if (g_panelScreen == 2) SteamFriendsRefresh();
             if (havePanel) PanelPush(gui);
@@ -6222,8 +6298,17 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
     const int sideW  = coopui::PanelSideBtnW(W);
     const int thirdW = (W - 2 * gap) / 3;
 
-    MyGUI::Widget* hg = Mk(c, n.typeWidget, n.skinPanel, 0, 0, W, H, n.hostGroup);
-    MyGUI::Widget* jg = Mk(c, n.typeWidget, n.skinPanel, 0, 0, W, H, n.joinGroup);
+    MyGUI::Widget* scrollHost = Mk(c, "ScrollView", "Kenshi_ScrollViewEmpty", 0, 0, W, H, "SWHostBodyScroll");
+    MyGUI::Widget* scrollJoin = Mk(c, "ScrollView", "Kenshi_ScrollViewEmpty", 0, 0, W, H, "SWJoinBodyScroll");
+    MyGUI::ScrollView* hostView = scrollHost ? scrollHost->castType<MyGUI::ScrollView>(false) : 0;
+    MyGUI::ScrollView* joinView = scrollJoin ? scrollJoin->castType<MyGUI::ScrollView>(false) : 0;
+    if (!hostView || !joinView) { PanelBuildFailed(gui, raw, "Host/Join scroll body could not be created"); return; }
+    hostView->setCanvasAlign(MyGUI::Align::Left | MyGUI::Align::Top);
+    joinView->setCanvasAlign(MyGUI::Align::Left | MyGUI::Align::Top);
+    hostView->setVisibleHScroll(false); joinView->setVisibleHScroll(false);
+    hostView->setCanvasSize(W, H); joinView->setCanvasSize(W, H);
+    MyGUI::Widget* hg = Mk(hostView->getClientWidget(), n.typeWidget, n.skinPanel, 0, 0, W, H, n.hostGroup);
+    MyGUI::Widget* jg = Mk(joinView->getClientWidget(), n.typeWidget, n.skinPanel, 0, 0, W, H, n.joinGroup);
     if (hg == 0 || jg == 0) { PanelBuildFailed(gui, raw, "a mode group could not be created"); return; }
 
     /* [2] MULTIPLAYER: HOST GAME, JOIN GAME, BACK (T-201 N1b, owner 166: PLAYER NAME moved to HOST GAME and JOIN GAME). */
@@ -6277,6 +6362,16 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         Mk(hg, n.typeButton, n.skinTick,    0,                  ktb.top,     ktb.h,           ktb.h, n.keepTick);
         Mk(hg, n.typeText,   std::string("Kenshi_TextboxStandardText"), ktb.h + gap, ktb.top, W - ktb.h - gap, ktb.h, n.keepLabel);
         Mk(hg, n.typeEdit,   n.skinWrap,    ktb.h + gap,        knb.top,     W - ktb.h - gap, knb.h, n.keepNote);
+    }
+
+    {
+        MyGUI::Widget* host = UiFind(gui, n.hostGroup);
+        Mk(host, n.typeButton, n.skinBtn1, 0, 0, W, rowH, "SWPreviewAdvanced");
+        MyGUI::Button* advanced = UiBtn(gui,"SWPreviewAdvanced");
+        Mk(host, n.typeButton, n.skinBtn1, 0, 0, W, rowH, "SWPreviewManage");
+        MyGUI::Button* manage = UiBtn(gui,"SWPreviewManage");
+        if (advanced) advanced->eventMouseButtonClick += MyGUI::newDelegate(OnPreviewAdvanced);
+        if (manage) manage->eventMouseButtonClick += MyGUI::newDelegate(OnPreviewManage);
     }
 
     /* [8] HOSTING: LOCAL ADDRESS (a label level with its value, no colon) and COPY, INTERNET ADDRESS, the STEAM row, the PLAYERS list;
@@ -6417,15 +6512,15 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
                 {
                     te->setEditStatic(true); te->setEditReadOnly(true); te->setEditMultiLine(true); te->setEditWordWrap(true);
                     te->setTextAlign(MyGUI::Align::Center);
-                    te->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f));
+                    te->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f));
                     te->setCaption(MyGUI::UString(coopmods::kModsAskText));
                 }
                 MyGUI::Widget* yb = Mk(ac, n.typeButton, std::string("Kenshi_Button2"), 8, by, bw, bh, std::string(kOptModsYesName));
                 MyGUI::Widget* nb2 = Mk(ac, n.typeButton, std::string("Kenshi_Button2"), cw - bw - 8, by, bw, bh, std::string(kOptModsNoName));
                 MyGUI::Button* yb2 = (yb != 0) ? yb->castType<MyGUI::Button>(false) : 0;
                 MyGUI::Button* nb3 = (nb2 != 0) ? nb2->castType<MyGUI::Button>(false) : 0;
-                if (yb2 != 0) yb2->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f));
-                if (nb3 != 0) nb3->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f));
+                if (yb2 != 0) yb2->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f));
+                if (nb3 != 0) nb3->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f));
             }
             if (araw != 0) araw->setVisible(false);
         }
@@ -6464,7 +6559,7 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         Mk(jg, n.typeMulti,  n.skinMulti,   0,         fl.top, W,         fl.h, n.friendList);
         Mk(jg, n.typeEdit,   n.skinWrap,    12,        fl.top + rowH / 2, W - 24, fl.h - rowH / 2, n.friendEmpty);   /* where the rows would be */
         Mk(jg, n.typeButton, n.skinBtn1,    W - btnW,  fk.top, btnW,      fk.h, n.friendRefreshBtn);
-        Mk(jg, n.typeText,   n.skinCaption, 0,         fa.top, W,         fa.h, n.joinByAddrLabel);
+        Mk(jg, n.typeButton, n.skinBtn1, 0,         fa.top, W,         fa.h, n.joinByAddrLabel);
         const coopui::PanelPairRect jr = coopui::PanelLabelBoxIn(W, gap, coopui::PanelSlotBand(coopui::kLayJoin, coopui::kSlotAddrRow, rowH), 0, sideW + gap);
         Mk(jg, n.typeText,   n.skinCaption, jr.labelX, jr.top, jr.labelW, jr.h, n.joinLabel);
         Mk(jg, n.typeEdit,   n.skinEdit,    jr.boxX,   jr.top, jr.boxW,   jr.h, n.joinEdit);
@@ -6564,7 +6659,7 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
                                               &n.friendEmpty,     /* JOIN GAME's line in the friends list's place */
                                               &n.inviteEmpty };   /* INVITE FRIENDS' line in the list's place */
         for (size_t bi = 0; bi < sizeof(bodies) / sizeof(bodies[0]); ++bi)
-        { MyGUI::EditBox* be = UiEdit(gui, *bodies[bi]); if (be) be->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f)); }
+        { MyGUI::EditBox* be = UiEdit(gui, *bodies[bi]); if (be) be->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f)); }
     }
 
     MyGUI::TextBox* t;
@@ -6604,9 +6699,9 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
            light body-text colour the status area's sentences use (above). */
         const std::string* const plain[] = { &n.hostProfValue, &n.resetKeepLabel, &n.keepLabel, &n.resetDeadLabel, &n.resetRelLabel, &n.impDeadLabel, &n.impRelLabel };
         for (size_t li = 0; li < sizeof(plain) / sizeof(plain[0]); ++li)
-        { w = UiFind(gui, *plain[li]); t = w ? w->castType<MyGUI::TextBox>(false) : 0; if (t) t->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f)); }
+        { w = UiFind(gui, *plain[li]); t = w ? w->castType<MyGUI::TextBox>(false) : 0; if (t) t->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f)); }
         for (int li = 0; li < coopui::kOptRowsShown; ++li)
-        { w = UiFind(gui, n.optLabel[li]); t = w ? w->castType<MyGUI::TextBox>(false) : 0; if (t) t->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f)); }
+        { w = UiFind(gui, n.optLabel[li]); t = w ? w->castType<MyGUI::TextBox>(false) : 0; if (t) t->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f)); }
     }
 
     MyGUI::Button* b;
@@ -6673,7 +6768,7 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         {
             e = UiEdit(gui, *texts[ti]);
             if (e) { e->setEditStatic(true); e->setEditReadOnly(true); e->setEditMultiLine(true); e->setEditWordWrap(true);
-                     e->setTextColour(MyGUI::Colour(0.871f, 0.845f, 0.810f, 1.0f)); e->setVisible(false); }   /* the body-text colour */
+                     e->setTextColour(MyGUI::Colour(0.94f, 0.91f, 0.84f, 1.0f)); e->setVisible(false); }   /* the body-text colour */
         }
         e = UiEdit(gui, n.impEmpty);   if (e) e->setCaption(MyGUI::UString(spimport::kPickNone));
         e = UiEdit(gui, n.impArrival); if (e) e->setCaption(MyGUI::UString(spimport::kArrival));
@@ -6699,7 +6794,9 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
         b = UiBtn(gui, n.friendRefreshBtn); if (b) { b->setCaption(MyGUI::UString("REFRESH")); b->eventMouseButtonClick += MyGUI::newDelegate(OnFriendRefreshClicked); }
         MyGUI::Widget* fw = UiFind(gui, n.joinByAddrLabel);
         MyGUI::TextBox* ft = fw ? fw->castType<MyGUI::TextBox>(false) : 0;
-        if (ft) ft->setCaption(MyGUI::UString("JOIN BY ADDRESS")); else ::InterlockedIncrement64(&g_panelCastNull);
+        if (ft) ft->setCaption(MyGUI::UString("JOIN BY ADDRESS +")); else ::InterlockedIncrement64(&g_panelCastNull);
+        MyGUI::Button* addressToggle = UiBtn(gui, n.joinByAddrLabel);
+        if (addressToggle) addressToggle->eventMouseButtonClick += MyGUI::newDelegate(OnPreviewAddress);
         g_friendListShownGen = -1;
     }
     {   /* HOSTING's STEAM row and INVITE FRIENDS; INVITE FRIENDS' two columns (FRIEND / STATUS, half each of the inner
@@ -6743,7 +6840,7 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
                   ml->requestOperatorLess = MyGUI::newDelegate(OnCoopProfListLess); }    /* ui2b: as the worlds list's */
     }
     b = UiBtn(gui, n.goBtn);      if (b == 0) { PanelBuildFailed(gui, raw, "the action button vanished after it was created"); return; }
-    b->setCaption(MyGUI::UString(g_panelMode == 0 ? "HOST" : "JOIN")); b->setFontName(n.fontLarge);
+    b->setCaption(MyGUI::UString(g_panelMode == 0 ? "HOST WORLD" : "JOIN WORLD")); b->setFontName(n.fontLarge);
     b->eventMouseButtonClick += MyGUI::newDelegate(OnCoopGoClicked);
     b = UiBtn(gui, n.closeBtn);   if (b == 0) { PanelBuildFailed(gui, raw, "the Back button vanished after it was created"); return; }
     b->setCaption(MyGUI::UString("BACK"));
@@ -6783,7 +6880,7 @@ static void PanelBuild(MyGUI::Gui* gui, MyGUI::Widget* parent)
            << " panel=(" << pxLeft << "," << pyTop << "," << pW << "," << pH << ")"
            << " client=(" << W << "," << H << ")"
            << " rowH=" << rowH << " rows=" << rows
-           << " mode=" << (g_panelMode == 0 ? "HOST" : "JOIN")
+           << " mode=" << (g_panelMode == 0 ? "HOST WORLD" : "JOIN WORLD")
            << " screen=" << (long long)g_panelScreen
            << " threadId=" << (long long)::GetCurrentThreadId()
            << " - U2: the button WRITES shared_wastelands.cfg and then asks config.cpp to re-read it and arm on"
@@ -12186,7 +12283,12 @@ static void UiModsRefusalPoll()
     g_modsRefusalShown = seq;
     if (!text.empty() && g_pressBusy != 0) { DebugLog("[MODS] T-201 N1 fold: a refusal during a press - PressTick's box says it, no second notice"); return; }
     if (!text.empty()) { /* mp1: the panel's status says it through PanelLiveBlock's refusal line */ UiRaiseNotice(text); g_modsNoticeText = text; g_modsNoticeRaised = 1; DebugLog("[MODS] the refusal is on the title screen"); }
-    else if (g_modsNoticeRaised != 0) { if (g_noticeText == g_modsNoticeText) UiClearNotice(); g_modsNoticeRaised = 0; }
+    else if (g_modsNoticeRaised != 0) {
+        /* Failed-load cleanup clears the link sentence too. Keep its actionable box until OK;
+           only a later successful WELCOME automatically retires an obsolete notice. */
+        if (ConfigRole() != kRoleSingle && StoreWelcomedThisLink() != 0 && g_noticeText == g_modsNoticeText) UiClearNotice();
+        g_modsNoticeRaised = 0;
+    }
 }
 
 /* prof3 - THE WORLD'S PROFILES ANSWER, HANDED TO THE PANEL (item 7 of the brief).  StoreOnProfiles runs in PumpLink on the MAIN

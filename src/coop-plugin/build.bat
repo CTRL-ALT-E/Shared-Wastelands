@@ -168,6 +168,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
+echo [STEP] diagnostic path normalization %time%
+python "%~dp0..\..\tools\normalize_diagnostic_paths.py" SharedWastelands.dll --write
+if errorlevel 1 (
+    echo BUILD FAILED ^(diagnostic path normalization^)
+    exit /b 1
+)
+
 echo [STEP] import gates %time%
 rem --- Step 3: THE MyGUI IMPORT NAME GATE, AFTER THE LINK (P8i / design-ui-panel V1h) ---------
 rem F654 checked, by hand and once, that all 18 MyGUI symbols the one button imported exist by name

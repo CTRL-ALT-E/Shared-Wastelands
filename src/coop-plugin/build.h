@@ -93,7 +93,7 @@ void BuildRefundLanded(void* who, const char* gkey, int qty);             // P14
 int  BuildRefundTaken(const char* gkey, int qty, void* picker, int peer);   // P14 fold 1, MAIN THREAD (items.cpp): qty taken from the ground at gkey - by our picker (peer 0) or the other player (peer 1)
 int  BuildRefundHanded(const char* gkey, int qty);   // P14 fold 5, MAIN THREAD (items.cpp GroundNoteConfirm): qty of our PUT at gkey applied by the area's holder - on its ground, never re-owed at reload
 int  BuildGroundSource(void* b);                      // P3, MAIN THREAD (ground5 fold 1: LocalPlayerFaction walks the faction list): coopground::kGroundSrc* of a building's spill / refund
-int  BuildPieceRecordOwner(const std::string& id, int* removed);   // T-1443 fold 3, MAIN THREAD: the owner slot a piece record held here names; -2 none; *removed = a removal mark
+int  BuildPieceRecordOwner(const std::string& id);   // MAIN THREAD: live owner slot, or -1 for an absent or removed piece
 long BuildPieceRecordsGen();   // T-1443 fold 3, MAIN THREAD: moves at every change of the piece record table
 void PieceRecordArrive(const std::string& id, const std::vector<char>& bytes, unsigned long long seq, long long writtenAt);   // MAIN THREAD (store.cpp): a piece record from the world server - kept per id with the seq it arrived with (T-1429 machine age; 0 not known) and its writer's stamp (machine age fold 1), never applied
 void PieceRecordGone(const std::string& id, const char* from);   // MAIN THREAD (store.cpp): a piece record's removal - its kept copy is forgotten

@@ -189,11 +189,23 @@ def compare(before, after):
                            before_bytes=a.get("bytes", 0), after_bytes=b.get("bytes", 0),
                            delta_bytes=b.get("bytes", 0) - a.get("bytes", 0),
                            delta_files=b.get("files", 0) - a.get("files", 0)))
+    # Use the physical suffix (e.g. .tmp or .prev) alongside semantic family/tier.
+    # Derive it from file rows so previously collected snapshots can be compared.
+    extensions = defaultdict(lambda: [0, 0, 0, 0])
+    for offset, sample in ((0, before), (2, after)):
+        for row in sample["files"]:
+            key = (row["root"], Path(row["path"]).suffix.lower())
+            totals = extensions[key]
+            totals[offset] += row["bytes"]
+            totals[offset + 1] += 1
+    by_extension = [dict(root=root, extension=ext, before_bytes=a, after_bytes=b,
+                         delta_bytes=b-a, before_files=na, after_files=nb, delta_files=nb-na)
+                    for (root, ext), (a, na, b, nb) in sorted(extensions.items())]
     return dict(format=FORMAT, complete=bool(before["complete"] and after["complete"]),
                 content_complete=bool(before["content_complete"] and after["content_complete"]),
                 delta_bytes=after["total_bytes"] - before["total_bytes"],
                 delta_files=len(after["files"]) - len(before["files"]),
-                groups=groups, changes=changes,
+                groups=groups, changes=changes, by_extension=by_extension,
                 interpretation="Size attribution only; byte growth alone does not prove a defect or load failure.")
 
 

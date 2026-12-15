@@ -2276,6 +2276,10 @@ void NoteFonts(MyGUI::TextBox* ht, MyGUI::TextBox* bt, const std::string& headFo
 {
     ht->setFontName(headFont);
     bt->setFontName(bodyFont);
+    MyGUI::ISubWidgetText* headingText=ht->getSubWidgetText();
+    MyGUI::ISubWidgetText* bodyText=bt->getSubWidgetText();
+    if(headingText)headingText->setFontHeight(Clamp(ph/45,18,26));
+    if(bodyText)bodyText->setFontHeight(Clamp(ph/54,16,22));
     ht->setSize(pw, ph);
     bt->setSize(pw, ph);
     *hs = ht->getTextSize();
@@ -2301,8 +2305,8 @@ void TitleNoteBuild(MyGUI::Widget* art, int pw, int ph, int margin, const MyGUI:
     MyGUI::TextBox* ht = As<MyGUI::TextBox>(head);
     MyGUI::TextBox* bt = As<MyGUI::TextBox>(body);
     if (ht == 0 || bt == 0) return;
-    ht->setCaption(MyGUI::UString(coopbug::kTitleNoteHead));
-    bt->setCaption(MyGUI::UString(coopbug::kTitleNoteBody));
+    ht->setCaption(MyGUI::UString("EXPERIMENTAL MULTIPLAYER"));
+    bt->setCaption(MyGUI::UString("Private worlds with friends. Test saves recommended.\nUse REPORT A BUG if something goes wrong."));
     ht->setTextAlign(MyGUI::Align::Left | MyGUI::Align::Top);
     bt->setTextAlign(MyGUI::Align::Left | MyGUI::Align::Top);
     ht->setTextColour(MyGUI::Colour(1.0f, 1.0f, 1.0f, 1.0f));
@@ -2401,7 +2405,8 @@ void NoteCreditsSync(MyGUI::Gui* gui, MyGUI::Widget* art)
     MyGUI::Widget* np = Find(gui, kTitleNoteP);
     if (np == 0 || art == 0) return;
     MyGUI::Widget* credits = UiFindLayoutSuffix(art, "CreditsPanel");
-    const bool want = !(credits != 0 && credits->getVisible());
+    MyGUI::Widget* multiplayer = Find(gui, "CoopPanel");
+    const bool want = !(credits != 0 && credits->getVisible()) && !(multiplayer != 0 && multiplayer->getVisible());
     if (np->getVisible() == want) return;
     np->setVisible(want);
     DebugLog(want ? "[UI] title note shown again: the CREDITS panel closed" : "[UI] title note hidden: the CREDITS panel is open");

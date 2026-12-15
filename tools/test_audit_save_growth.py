@@ -29,6 +29,34 @@ class GrowthAudit(unittest.TestCase):
     def snap(self):
         return audit.snapshot({"world": self.root}, self.out)
 
+    def test_ten_interval_extension_accounting_through_cli(self):
+        script = str(Path(audit.__file__))
+        self.write("zone.1.platoon", b"abc")
+        before = self.base / "00.json"
+
+        def capture(target):
+            subprocess.run([sys.executable, script, "snapshot", "--root", f"world={self.root}",
+                            "--out", str(target)], capture_output=True, check=True)
+
+        capture(before)
+        for cycle in range(1, 11):
+            self.write(f"repair/{cycle}/copy.PLATOON", b"abc")
+            self.write("cycle", bytes(cycle))
+            after = self.base / f"{cycle:02d}.json"
+            capture(after)
+            output = self.base / f"delta-{cycle}.json"
+            subprocess.run([sys.executable, script, "compare", str(before), str(after),
+                            "--out", str(output)], capture_output=True, check=True)
+            result = json.loads(output.read_text())
+            rows = {r["extension"]: r for r in result["by_extension"]}
+            self.assertTrue(result["content_complete"])
+            self.assertEqual(rows[".platoon"]["delta_bytes"], 3)
+            self.assertEqual(rows[".platoon"]["delta_files"], 1)
+            self.assertEqual(rows[""]["delta_bytes"], 1)
+            self.assertEqual(sum(r["delta_files"] for r in rows.values()), result["delta_files"])
+            self.assertEqual(sum(r["delta_bytes"] for r in rows.values()), result["delta_bytes"])
+            before = after
+
     def test_same_size_replacement_and_actual_append(self):
         path = self.write("zone.4.5.area", b"abcd")
         first = self.snap()

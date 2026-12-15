@@ -124,6 +124,8 @@ class BuildPackage(unittest.TestCase):
             man = f.read()
         head = subprocess.run(["git", "-C", t, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         self.assertIn("source commit: " + head, man)
+        self.assertNotIn(t, man, "manifest leaks the machine-local checkout path")
+        self.assertIn("source tree: repository (paths below are relative)", man)
         self.assertIn("SharedWastelands.dll\tsrc/coop-plugin/SharedWastelands.dll", man)
         with open(os.path.join(mod, "RE_Kenshi.json"), encoding="utf-8") as f:
             self.assertEqual(f.read().split(), ["{", '"PreloadPlugins":', '["SharedWastelands.dll"]', "}"])

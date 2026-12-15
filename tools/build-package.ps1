@@ -282,7 +282,7 @@ try {
     $lines.Add('# beside this file: SHA-256, size in bytes, path in the mod folder, and where it came from in the source tree.')
     $lines.Add("package: $Name")
     $lines.Add("mod folder: $modDirName")
-    $lines.Add("source tree: $Tree")
+    $lines.Add('source tree: repository (paths below are relative)')
     $lines.Add("source commit: $commit")
     $lines.Add("built: " + [DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss') + ' UTC')
     $lines.Add("address tables: $($trackedTables.Count) + signatures.sig (tools/check_tables.py: " + (($ct | Select-Object -Last 1) -as [string]) + ')')
