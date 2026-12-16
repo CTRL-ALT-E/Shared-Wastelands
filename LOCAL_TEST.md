@@ -1,5 +1,13 @@
 # Solo two-instance test environment
 
+## Fast default
+
+Run **QuickCheck.cmd** in the prepared local lab. From a build checkout with the v100 environment set, the equivalent is `python tools/test_join_server.py --staged-server "<lab>\Host\Game\mods\Shared Wastelands\SharedWastelandsServer.exe"`. Omit the staged argument to check the compiled server directly. Rebuild after server source changes. The quick check verifies the staged binary, reuses a matching compiled probe and runs the actual server against fresh disposable worlds. It needs neither Kenshi nor Steam. No test results are cached.
+
+For engine tests use **Preflight.cmd** then **Start.cmd**. Keep both copies open for related ownership, gate, storage and bed checks. Wait for both plugin signals before loading. Record a guest reconnect separately. For persistence proof, save and exit both games and use **RestartAfterQuit.cmd** to drain the server and start a new pair before checking the same keys. A quick check cannot replace this step. Release candidates still require the full native suite, engine checks, builds and package validation.
+
+## Game launchers
+
 Use the workspace launchers in `../local-test/`. Run them as your normal Windows user, outside an agent sandbox. PowerShell 7 (`pwsh`) is required. The game copies use the existing system runtimes; preparation does not install software or change the system environment.
 
 - **Start.cmd** starts the disposable world server and two windowed games.

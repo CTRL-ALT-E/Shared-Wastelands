@@ -1,5 +1,20 @@
 # Windows test validation
 
+## Fast local checks - December 16, 2026
+
+Measured the same staged x64 server (8e1315ed) and two fresh policy scenarios with a stopwatch around Python, including process startup. One run per configuration on the same PC, not a benchmark average.
+
+| Check | Before | First updated run | Repeat |
+| --- | ---: | ---: | ---: |
+| Strict refusals, corrected retry, saved guest rejoin, permissive order, two endpoint and shutdown checks | 2.947 s | 1.760 s | 0.422 s |
+| Probe preparation within updated run | unmeasured | 1.323 s | 0.026 s |
+| New server processes per run | 2 | 2 | 2 |
+| New Kenshi processes per run | 0 | 0 | 0 |
+
+The installed QuickCheck.cmd also passed in 0.663 s including PowerShell startup. Both server PIDs had only one UDP socket on 127.0.0.1. The quick path asks Windows for both UDP tables directly. The cached probe is checked against its binary digest, compile arguments, source, headers, ENet and toolchain inputs. Fresh worlds and profile records are verified on every run. The staged server must match the compiled server. This does not verify that the server was rebuilt after source edits.
+
+Historical Hub pair logs (seconds from plugin logging start, excluding launcher dialogs) show host/client plugin ready at 16.661/19.896, then 13.328/13.679 after full restart. Squad reads occurred at 64.609/63.321 and 57.598/35.148 respectively, including manual load timing. That run used two games plus one server for each start. No new game timing or restart speedup is claimed. The launcher now waits for the host window, then both fresh plugin signals with timeouts. Tests cover stale logs, Steam Error, process identity, cache invalidation and extra sockets. No new Kenshi launches during optimization. Both existing outpost processes predate the Steam client and lack a fresh plugin log. Do not reuse their failed Steam initialization as a fresh launch test.
+
 ## Local launch prompts - December 16, 2026
 
 **Server verified, game startup pending.** The outpost run had disabled router mapping but still listened on all interfaces. Its executable path changed between labs. Windows Security named the world server and asked for public and private network access. The event does not prove which firewall rule triggered it. No permissions or system settings were changed.

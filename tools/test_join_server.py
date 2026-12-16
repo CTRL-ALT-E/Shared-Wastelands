@@ -3,7 +3,9 @@ from pathlib import Path
 import os
 import re
 import argparse
-
+import ctypes
+import hashlib
+import struct
 import socket
 import subprocess
 import tempfile
@@ -18,6 +20,56 @@ def version(path, key):
     return re.search(r"\b" + key + r"\s*=\s*(\d+);", path.read_text(encoding="utf8")).group(1)
 
 
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def probe_key(args, enet):
+    # The probe is independent of the server. Never cache a test result or a world.
+    digest = hashlib.sha256(subprocess.list2cmdline(args).encode())
+    files = [Path(__file__), ROOT / "tools/vc2010-env.bat", ROOT / "tools/join_probe.cpp"]
+    files.extend(sorted((SRC / "common").rglob("*.h")))
+    files.extend(sorted(enet.rglob("*.h")))
+    files.extend(sorted(enet.glob("*.c")))
+    for name in ("VC2010", "COOP_SDK", "CL", "_CL_", "LINK", "_LINK_"):
+        digest.update(repr((name, os.getenv(name))).encode())
+    if os.getenv("VC2010"):
+        tools = Path(os.environ["VC2010"]) / "VC/bin/amd64"
+        files.extend([tools / "cl.exe", tools / "link.exe"])
+    if os.getenv("COOP_SDK"):
+        sdk = Path(os.environ["COOP_SDK"])
+        files.extend([sdk / "Include/Windows.h", sdk / "Lib/x64/ws2_32.lib", sdk / "Lib/x64/winmm.lib"])
+    for path in files:
+        digest.update(str(path).encode() + b"\0" + sha(path).encode())
+    return digest.hexdigest()
+
+
+def verify_socket(pid, port):
+    # Windows UDP_TABLE_OWNER_PID. Each row ends in a port DWORD and PID.
+    endpoints = []
+    for family, width in ((socket.AF_INET, 12), (socket.AF_INET6, 28)):
+        size = ctypes.c_ulong(0)
+        for _ in range(4):
+            buf = ctypes.create_string_buffer(size.value)
+            rc = ctypes.windll.iphlpapi.GetExtendedUdpTable(
+                buf if size.value else None, ctypes.byref(size), False, family, 1, 0)
+            if rc == 0:
+                break
+            if rc != 122:  # ERROR_INSUFFICIENT_BUFFER
+                raise ctypes.WinError(rc)
+        else:
+            raise RuntimeError("UDP table kept changing")
+        count, = struct.unpack_from("<I", buf)
+        for offset in range(4, 4 + count * width, width):
+            owner, = struct.unpack_from("<I", buf, offset + width - 4)
+            if owner == pid:
+                addr = socket.inet_ntop(family, buf[offset:offset + (4 if width == 12 else 16)])
+                endpoints.append((addr, struct.unpack_from("!H", buf, offset + width - 8)[0]))
+    if endpoints != [("127.0.0.1", int(port))]:
+        raise RuntimeError(f"Unexpected UDP endpoints for {pid}: {endpoints}")
+    print(f"PASS PID {pid} loopback only: {endpoints}", flush=True)
+
+
 def build_probe():
     enet = SRC / "coop-plugin" / "third_party" / "enet"
     build = ROOT / "build"
@@ -28,7 +80,15 @@ def build_probe():
     args.extend(enet / (name + ".c") for name in "callbacks compress host list packet peer protocol win32".split())
     args.extend(["/Fejoin_probe.exe", "/link", "winmm.lib", "ws2_32.lib"])
     cmd = 'call "' + str(ROOT / "tools" / "vc2010-env.bat") + '" && ' + subprocess.list2cmdline(args)
-    subprocess.run(cmd, cwd=build, shell=True, check=True)
+    stamp = build / "join_probe.sha256"
+    key = probe_key(args, enet)
+    if (os.getenv("VC2010") and os.getenv("COOP_SDK") and probe.is_file() and
+            stamp.is_file() and stamp.read_bytes() == (key + " " + sha(probe)).encode()):
+        print("Verified cached probe", key[:12])
+        return probe
+    print("Building probe", key[:12])
+    subprocess.run(cmd, cwd=build, shell=True, check=True, timeout=120)
+    stamp.write_bytes((key + " " + sha(probe)).encode())
     return probe
 
 
@@ -64,11 +124,7 @@ def scenario(probe, accepted, exe):
                 if proc.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError("Server not ready: " + str(root))
                 time.sleep(0.05)
-            check = (f"$ErrorActionPreference='Stop'; $udp=@(Get-NetUDPEndpoint -OwningProcess {proc.pid}); "
-                     f"if ($udp.Count -ne 1 -or $udp[0].LocalPort -ne {port} -or "
-                     "$udp[0].LocalAddress -ne '127.0.0.1') {throw 'Non-local or missing test socket'}; "
-                     "$udp | Select-Object OwningProcess,LocalAddress,LocalPort")
-            subprocess.run(["pwsh", "-NoProfile", "-Command", check], check=True, timeout=20)
+            verify_socket(proc.pid, port)
             subprocess.run([probe, port, store, live, str(int(accepted))], cwd=root, env=env,
                            timeout=45, check=True)
         finally:
@@ -94,6 +150,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--staged-server", type=Path, default=SERVER)
     server = parser.parse_args().staged_server.resolve()
+    if sha(server) != sha(SERVER) or b"--loopback-only\0" not in server.read_bytes():
+        raise RuntimeError("Missing loopback support or different staged server")
+    print("Server SHA-256", sha(server))
+    start = time.perf_counter()
     binary = build_probe()
+    ready = time.perf_counter()
+    print(f"Probe setup: {ready-start:.3f}s")
     scenario(binary, False, server)
     scenario(binary, True, server)
+    print(f"Two worlds: {time.perf_counter()-ready:.3f}s; total: {time.perf_counter()-start:.3f}s")

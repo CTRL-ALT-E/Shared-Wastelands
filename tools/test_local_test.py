@@ -188,6 +188,32 @@ class LocalTestLauncher(unittest.TestCase):
         self.assertIn('stale steam_api64.dll', check(1).stderr)
         self.assertFalse((self.root / 'processes.json').exists())
 
+    def test_readiness_rejects_stale_log_and_detects_modal(self):
+        driver = r"""
+        $ErrorActionPreference='Stop'
+        $tokens=$null;$errors=$null
+        $ast=[Management.Automation.Language.Parser]::ParseFile($env:SW_SCRIPT,[ref]$tokens,[ref]$errors)
+        $node=$ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Wait-TestGame'},$false)
+        . ([scriptblock]::Create($node[0].Extent.Text))
+        function Get-Process { $fake }
+        $fake=[pscustomobject]@{StartTime=[DateTime]::UtcNow.AddSeconds(-5);Path="$env:SW_PAIR/Host/Game/kenshi_x64.exe";MainWindowTitle='Kenshi 1.0.68'}
+        $rec=@{Path=$fake.Path;Id=42;Started=$fake.StartTime.Ticks}
+        $log="$env:SW_PAIR/Host/Game/mods/Shared Wastelands/shared_wastelands_log.txt"
+        'kenshi-coop: plugin ready' | Set-Content $log
+        Wait-TestGame $rec Host plugin 0
+        (Get-Item $log).LastWriteTimeUtc=$fake.StartTime.AddDays(-1)
+        Wait-TestGame $rec Host window 0
+        try {Wait-TestGame $rec Host plugin 0;throw 'accepted stale log'} catch {if($_ -notmatch 'did not reach'){throw}}
+        $fake.MainWindowTitle='Steam Error'
+        try {Wait-TestGame $rec Host window 0;throw 'accepted modal'} catch {if($_ -notmatch 'reported a Steam error'){throw}}
+        $rec.Started++
+        try {Wait-TestGame $rec Host window 0;throw 'accepted reused PID'} catch {if($_ -notmatch 'process changed'){throw}}
+        exit 0
+        """
+        result = subprocess.run(['pwsh', '-NoProfile', '-Command', driver], capture_output=True,
+                                env=dict(os.environ, SW_SCRIPT=str(self.script), SW_PAIR=str(self.root)), text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_powershell_syntax(self):
         script = str(self.script).replace("'", "''")
         result = subprocess.run(['pwsh', '-NoProfile', '-Command',

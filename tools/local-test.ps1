@@ -140,6 +140,29 @@ function Wait-LocalSocket($processId) {
     } while ([DateTime]::UtcNow -lt $limit)
     throw 'No loopback world server socket within 30 seconds.'
 }
+function Wait-TestGame($record,$side,$stage,$seconds=120) {
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $game=Split-Path $record.Path
+    $log=Join-Path $game 'mods\Shared Wastelands\shared_wastelands_log.txt'
+    do {
+        $p=Get-Process -Id $record.Id -ErrorAction Stop
+        if ($p.Path -ne $record.Path -or $p.StartTime.ToUniversalTime().Ticks -ne $record.Started) {
+            throw "$side process changed. Check Status."
+        }
+        if ($p.MainWindowTitle -eq 'Steam Error') {
+            throw "$side reported a Steam error. Further launches stopped. Check Status before retrying."
+        }
+        if ($stage -eq 'window' -and $p.MainWindowTitle -match '^Kenshi\b') { return }
+        $file=Get-Item -LiteralPath $log -ErrorAction SilentlyContinue
+        if ($file -and $file.LastWriteTimeUtc.Ticks -ge $record.Started -and
+            (Select-String -LiteralPath $log -SimpleMatch 'kenshi-coop: plugin ready' -Quiet)) {
+            Write-Output ('{0} plugin ready after {1:N1}s' -f $side,([DateTime]::UtcNow-$p.StartTime.ToUniversalTime()).TotalSeconds)
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    } while ($clock.Elapsed.TotalSeconds -lt $seconds)
+    throw "$side did not reach $stage in $seconds seconds. Check the game window and Status. No automatic retry."
+}
 switch($Action) {
     Preflight {
         if ($PairRoot) { Test-LocalPair $GameSource $PairRoot }
@@ -221,12 +244,11 @@ switch($Action) {
             Text "$game\mods\Shared Wastelands\shared_wastelands_cmd.txt" ''
             $processes+=Launch "$game\kenshi_x64.exe" @('-nolauncher') $game (Inside (Join-Path $root "$side\Profile"))
             $processes | ConvertTo-Json | Set-Content (Join-Path $root 'processes.json')
-            Start-Sleep -Seconds 5
-            $startedGame=Get-Process -Id $processes[-1].Id -ErrorAction Stop
-            if ($startedGame.MainWindowTitle -eq 'Steam Error') {
-                throw "$side reported a Steam error. Further launches stopped. Check the Steam client and use Status before retrying."
-            }
+            # Let the two games load in parallel once the host has a Kenshi window.
+            if ($side -eq 'Host') { Wait-TestGame $processes[-1] $side window 60 }
         }
+        Wait-TestGame $processes[2] Client plugin
+        Wait-TestGame $processes[1] Host plugin
         $processes | Format-Table
     }
     { $_ -in @('RestartAfterQuit','DrainAfterQuit') } {
