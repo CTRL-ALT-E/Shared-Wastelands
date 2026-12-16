@@ -5,7 +5,7 @@
 // 5-byte framing, and forwards every write to every other connected game. The first game to connect is the
 // OFF-SCREEN AUTHORITY (it alone moves sleeping squads and publishes their positions) until it leaves, then the next.
 //
-//   SharedWastelandsServer.exe [--port 27016] [--world <name> | --dir <folder>] [--root <top folder>] [--max-connected N] [--first-slot N (TEST ONLY)] [--parent <pid>] [--host-token <64 hex digits>] [--host-rules <the hosting game's kenshi_api.cfg>] [--keep-running] [--no-router] [--walk-slow-sec S (TEST ONLY)] [--walk-hold-at N (TEST ONLY)]
+//   SharedWastelandsServer.exe [--port 27016] [--world <name> | --dir <folder>] [--root <top folder>] [--max-connected N] [--first-slot N (TEST ONLY)] [--parent <pid>] [--host-token <64 hex digits>] [--host-rules <the hosting game's kenshi_api.cfg>] [--keep-running] [--no-router] [--loopback-only (TEST ONLY)] [--walk-slow-sec S (TEST ONLY)] [--walk-hold-at N (TEST ONLY)]
 //   --parent <pid> (owner decision 183): the Kenshi that started this helper (the plugin passes it); when that process ends, crashed or
 //   not, this helper quits as on its close button (QuitDrain, then the process ends and the world lock with it). Without it: as before.
 //   --keep-running (owner 1264 a): KEEP THIS WORLD RUNNING after its host's game ends. Without a world password (rules.txt's world
@@ -744,6 +744,7 @@ std::string g_stewardId;                        /* the steward's person id (Role
 std::vector<std::string> g_adminIds;            /* the named admins' person ids beside the owner: admins.txt as last read (AdminsLoad) */
 bool g_stopByAdmin = false;                     /* an admin's /stop: the quit tells every game WORLD_STOPPING, in any world (WorldStoppingTellNow) */
 bool g_keepRunning = false;                     /* --keep-running: this world outlives its host's game (owner 1264 a); the window shows only plain lines */
+bool g_loopbackOnly = false;  // local test harness only
 bool g_routerOff = false;                       /* --no-router: the game that started this world was told to leave the home router alone (routerport=0) */
 volatile LONG g_routerAsked = 0;                /* 1 = this world server asked the router for its port (UpnpServeStart): every stop removes the entry */
 unsigned short g_routerPort = 0;                /* the port it asked for (the "did not close" line of a stop whose wait ran out) */
@@ -20921,6 +20922,7 @@ int ServerMain(int argc, char** argv)
         if (!strcmp(argv[i], worldhist::kArgKeepDead)) { keepDead = true; i -= 1; continue; }   /* T-1383: --reset-world keeps the named characters who died */
         if (!strcmp(argv[i], worldhist::kArgKeepRelations)) { keepRelations = true; i -= 1; continue; }   /* T-1383: --reset-world keeps how the factions feel about each other */
         if (!strcmp(argv[i], "--keep-running")) { g_keepRunning = true; i -= 1; continue; }   /* owner 1264 a: this world outlives its host's game */
+        if (!strcmp(argv[i], "--loopback-only")) { g_loopbackOnly = true; g_routerOff = true; i -= 1; continue; }
         if (!strcmp(argv[i], "--no-router")) { g_routerOff = true; i -= 1; continue; }   /* a world kept running does not ask the home router for its port */
         if (i + 1 >= argc) break;
         if (!strcmp(argv[i], "--port")) port = (unsigned short)atoi(argv[i + 1]);
@@ -21282,7 +21284,7 @@ int ServerMain(int argc, char** argv)
             + ", the steward's duties pass to a game in the world while the owner is away, and a game's SESSION_CLOSING is its leave");
     }
     if (enet_initialize() != 0) { Log("enet_initialize failed"); StartProgressEnd("not starting"); return 1; }
-    ENetAddress addr; addr.host = ENET_HOST_ANY; addr.port = port;
+    ENetAddress addr; addr.host = g_loopbackOnly ? ENET_HOST_TO_NET_32(0x7F000001u) : ENET_HOST_ANY; addr.port = port;
     ENetHost* host = enet_host_create(&addr, (size_t)(kMaxConnected + kRefuseSeats), 2, 0, 0);   /* M1: design D1 - the connected limit plus seats to refuse in words */
     if (host == 0) { Log("enet_host_create failed (port busy?)"); StartProgressEnd("the port could not be opened - not starting"); return 1; }
     CloseAskedCheck("after the port was opened");
@@ -21350,6 +21352,7 @@ int ServerMain(int argc, char** argv)
         Log("--owed-seed-key " + ks + ": --owed-seed-filled seeds only residents rows whose building key holds one of these " + N((long long)g_owedSeedKeys.size())
             + " substring(s)" + (g_owedSeedFilled > 0 ? std::string() : std::string(" (--owed-seed-filled is 0: nothing is seeded)")) + ". TEST ONLY.");
     }
+    if (g_loopbackOnly) Log("local test: bound to 127.0.0.1 only, router mapping disabled");
     Log("listening");
     StartProgressEnd("the main loop starts");   /* T-1403 */
     if (!g_keepRunning && g_worldPwState == authproof::kAuthNone) Log(keeprun::OpenLine());   /* owner 1509: a world started with no world password says so once (this window shows the log) */

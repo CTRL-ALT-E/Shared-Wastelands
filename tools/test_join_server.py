@@ -2,7 +2,8 @@
 from pathlib import Path
 import os
 import re
-import shutil
+import argparse
+
 import socket
 import subprocess
 import tempfile
@@ -31,7 +32,7 @@ def build_probe():
     return probe
 
 
-def scenario(probe, accepted):
+def scenario(probe, accepted, exe):
     policy = "Accepted" if accepted else "Rejected"
     root = Path(tempfile.mkdtemp(dir=ROOT / "build", prefix="join-" + policy + "-"))
     print(policy, root, flush=True)
@@ -39,7 +40,11 @@ def scenario(probe, accepted):
     world.mkdir()
     (world / "rules.txt").write_text("DIFFERENT MODS = " + policy + "\n")
     (world / "mods.txt").write_text("known=1\nhash=1111111111111111\na=Sand.mod|1|11111111\na=Rock.mod|2|22222222\n")
-    exe = shutil.copy2(SERVER, root)
+    # Keep the executable path stable. Only the disposable data moves.
+    if exe != SERVER and exe.read_bytes() != SERVER.read_bytes():
+        raise RuntimeError("Staged test server differs from this build")
+    if b"--loopback-only\0" not in exe.read_bytes():
+        raise RuntimeError("Rebuild the server with loopback support before testing")
     env = os.environ.copy()
     for key in ("USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP"):
         env[key] = str(root)
@@ -49,7 +54,7 @@ def scenario(probe, accepted):
     store = version(SERVER.with_name("store_main.cpp"), "kProtocol")
     live = version(SRC / "coop-plugin" / "net" / "session.cpp", "kProtocolVersion")
     with (root / "server.log").open("wb") as log:
-        proc = subprocess.Popen([exe, "--dir", world, "--keep-running", "--no-router", "--port", port],
+        proc = subprocess.Popen([exe, "--dir", world, "--keep-running", "--no-router", "--loopback-only", "--port", port],
                                 cwd=root, env=env, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         try:
@@ -59,6 +64,11 @@ def scenario(probe, accepted):
                 if proc.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError("Server not ready: " + str(root))
                 time.sleep(0.05)
+            check = (f"$ErrorActionPreference='Stop'; $udp=@(Get-NetUDPEndpoint -OwningProcess {proc.pid}); "
+                     f"if ($udp.Count -ne 1 -or $udp[0].LocalPort -ne {port} -or "
+                     "$udp[0].LocalAddress -ne '127.0.0.1') {throw 'Non-local or missing test socket'}; "
+                     "$udp | Select-Object OwningProcess,LocalAddress,LocalPort")
+            subprocess.run(["pwsh", "-NoProfile", "-Command", check], check=True, timeout=20)
             subprocess.run([probe, port, store, live, str(int(accepted))], cwd=root, env=env,
                            timeout=45, check=True)
         finally:
@@ -81,6 +91,9 @@ def scenario(probe, accepted):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--staged-server", type=Path, default=SERVER)
+    server = parser.parse_args().staged_server.resolve()
     binary = build_probe()
-    scenario(binary, False)
-    scenario(binary, True)
+    scenario(binary, False, server)
+    scenario(binary, True, server)

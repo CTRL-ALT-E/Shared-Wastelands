@@ -1,5 +1,9 @@
 # Player patch notes
 
+## Local testing - December 16, 2026 (draft)
+
+The solo test server now listens only on your PC. Two consecutive server tests passed without a firewall prompt observed. The test launcher checks Steam and both game copies before starting. We haven't confirmed a fresh game launch without the Steam error yet. Normal multiplayer hosting is unchanged.
+
 ## Shared buildings under review - December 16, 2026 (draft)
 
 The chest and bed worked for both players in the local house test. When we checked the next save, only the guest's copy still listed which house they belonged to. We haven't seen either item disappear or confirmed a permissions problem. We're checking the next reload before changing how buildings are saved. Player-built gates, upgrades and power still need in-game testing.

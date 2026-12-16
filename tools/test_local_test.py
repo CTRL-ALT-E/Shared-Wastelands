@@ -152,6 +152,42 @@ class LocalTestLauncher(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_preflight_blocks_old_server_and_offline_steam(self):
+        env = dict(os.environ, SW_SCRIPT=str(self.script), SW_PAIR=str(self.root))
+        for key in ('SteamAppId', 'SteamGameId'):
+            env.pop(key, None)
+        source = self.root / 'steamapps' / 'common' / 'Kenshi'
+        source.mkdir(parents=True)
+        (source.parents[1] / 'appmanifest_233860.acf').write_text('"appid" "233860"\n"installdir" "Kenshi"')
+        for name in ('steam.exe', 'steamclient64.dll'):
+            (self.root / name).touch()
+        for game in (source, self.root / 'Host/Game', self.root / 'Client/Game'):
+            for name in ('kenshi_x64.exe', 'steam_api64.dll', 'CSteamworks.dll'):
+                (game / name).write_bytes(b'test')
+            (game / 'settings.cfg').write_text('User save location=0\n')
+        server = self.root / 'Host/Game/mods/Shared Wastelands/SharedWastelandsServer.exe'
+        server.write_bytes(b'legacy')
+        driver = r"""
+        function Get-ItemPropertyValue { $env:SW_PAIR }
+        function Get-Process($Name) {
+            if ($Name -eq 'steam' -and $env:SW_CONNECTED -eq '1') {
+                [pscustomobject]@{Path=(Join-Path $env:SW_PAIR 'steam.exe')}
+            }
+        }
+        & $env:SW_SCRIPT -Action Preflight -PairRoot $env:SW_PAIR -GameSource "$env:SW_PAIR/steamapps/common/Kenshi"
+        """
+        def check(connected):
+            return subprocess.run(['pwsh', '-NoProfile', '-Command', driver],
+                                  env=dict(env, SW_CONNECTED=str(connected)), capture_output=True, text=True)
+        self.assertIn('--loopback-only', check(1).stderr)
+        server.write_bytes(b'--loopback-only\0')
+        self.assertIn('not running', check(0).stderr)
+        result = check(1)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (self.root / 'Client/Game/steam_api64.dll').write_bytes(b'wrong')
+        self.assertIn('stale steam_api64.dll', check(1).stderr)
+        self.assertFalse((self.root / 'processes.json').exists())
+
     def test_powershell_syntax(self):
         script = str(self.script).replace("'", "''")
         result = subprocess.run(['pwsh', '-NoProfile', '-Command',

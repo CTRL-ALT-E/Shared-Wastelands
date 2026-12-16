@@ -1,7 +1,8 @@
 param(
-    [ValidateSet('Prepare','Start','Stop','Status','NewWorld','Verify','RestartAfterQuit','DrainAfterQuit')] [string]$Action = 'Status',
+    [ValidateSet('Preflight','Prepare','Start','Stop','Status','NewWorld','Verify','RestartAfterQuit','DrainAfterQuit')] [string]$Action = 'Status',
     [string]$GameSource = 'D:\SteamLibrary\steamapps\common\Kenshi',
-    [string]$PackageSource = ''
+    [string]$PackageSource = '',
+    [string]$PairRoot = ''  # read-only Preflight only
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -80,7 +81,70 @@ function New-World($state) {
     $state | ConvertTo-Json | Set-Content $marker
     Write-Output "Created disposable $($state.Session). Earlier sessions are retained."
 }
+function Test-LocalPair($source, $pair) {
+    # Never start Steam, change accounts, or supply a substitute application ID.
+    $issues = [Collections.Generic.List[string]]::new()
+    $manifest = Join-Path $source '..\..\appmanifest_233860.acf'
+    if (!(Test-Path -LiteralPath $manifest -PathType Leaf) -or
+        (Get-Content -Raw -LiteralPath $manifest) -notmatch '"appid"\s+"233860"' -or
+        (Get-Content -Raw -LiteralPath $manifest) -notmatch '"installdir"\s+"Kenshi"' -or
+        (Split-Path $source -Leaf) -ne 'Kenshi') {
+        $issues.Add('Expected the installed Steam Kenshi directory and its app manifest.')
+    }
+    $client = Get-ItemPropertyValue 'HKCU:\Software\Valve\Steam' SteamPath -ErrorAction SilentlyContinue
+    if (!$client -or !(Test-Path "$client\steam.exe" -PathType Leaf) -or
+        !(Test-Path "$client\steamclient64.dll" -PathType Leaf)) {
+        $issues.Add('Registered Steam client or its x64 runtime is missing.')
+    } elseif (!(Get-Process steam -ErrorAction SilentlyContinue | Where-Object Path -eq ([IO.Path]::GetFullPath("$client\steam.exe")))) {
+        $issues.Add('Registered Steam client is not running. No game will be launched.')
+    }
+    if ($env:SteamAppId -or $env:SteamGameId) {
+        $issues.Add('Unexpected inherited Steam launch context. Use a normal terminal without app ID overrides.')
+    }
+    foreach($name in 'kenshi_x64.exe','steam_api64.dll','CSteamworks.dll') {
+        $original = Join-Path $source $name
+        if (!(Test-Path -LiteralPath $original -PathType Leaf)) { $issues.Add("Missing installed $name"); continue }
+        $hash = (Get-FileHash -LiteralPath $original).Hash
+        foreach ($side in 'Host','Client') {
+            $file = Join-Path $pair "$side\Game\$name"
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file).Hash -ne $hash) {
+                $issues.Add("$side missing or stale $name")
+            }
+        }
+    }
+    foreach ($side in 'Host','Client') {
+        $game = Join-Path $pair "$side\Game"
+        if ((Test-Path "$game\steam_appid.txt") -or !(Test-Path "$game\settings.cfg") -or
+            (Get-Content "$game\settings.cfg" -Raw) -notmatch '(?m)^User save location=0\r?$') {
+            $issues.Add("$side has an app ID override or lacks local save isolation.")
+        }
+    }
+    $exe = Join-Path $pair 'Host\Game\mods\Shared Wastelands\SharedWastelandsServer.exe'
+    # Older builds may ignore unknown flags. Refuse before they can bind a wildcard socket.
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf) -or
+        ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)).Contains("--loopback-only`0")) {
+        $issues.Add('Stage a rebuilt server supporting --loopback-only.')
+    }
+    if (Get-Process kenshi_x64 -ErrorAction SilentlyContinue) { $issues.Add('Kenshi is already open. No additional instance started.') }
+    if ($issues.Count) { throw ($issues -join [Environment]::NewLine) }
+    Write-Output 'Local dependencies checked. Steam login and simultaneous game support cannot be verified offline.'
+}
+function Wait-LocalSocket($processId) {
+    $limit=[DateTime]::UtcNow.AddSeconds(30)
+    do {
+        $null=Get-Process -Id $processId -ErrorAction Stop
+        $udp=@(Get-NetUDPEndpoint -OwningProcess $processId -ErrorAction SilentlyContinue)
+        if ($udp.Count -eq 1 -and $udp[0].LocalAddress -eq '127.0.0.1' -and $udp[0].LocalPort -eq 27770) { return }
+        if ($udp.Count) { throw 'Unexpected world server endpoint.' }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $limit)
+    throw 'No loopback world server socket within 30 seconds.'
+}
 switch($Action) {
+    Preflight {
+        if ($PairRoot) { Test-LocalPair $GameSource $PairRoot }
+        else { Test-LocalPair (State).Source $root }
+    }
     Prepare {
         if(Test-Path $marker) { throw 'Already prepared. Use Start or NewWorld.' }
         $GameSource = (Resolve-Path $GameSource).Path
@@ -121,7 +185,7 @@ switch($Action) {
         }
         $state=[PSCustomObject]@{Source=$GameSource; Host=[guid]::NewGuid().ToString('N'); Client=[guid]::NewGuid().ToString('N'); Session=''}
         New-World $state
-        foreach($name in @('Start','Stop','Status','NewWorld','Verify','RestartAfterQuit')) {
+        foreach($name in @('Preflight','Start','Stop','Status','NewWorld','Verify','RestartAfterQuit')) {
             $command = @('@echo off', ('pwsh -NoProfile -File "{0}" -Action {1}' -f $PSCommandPath,$name),'pause') -join [Environment]::NewLine
             Text (Join-Path $root "$name.cmd") $command
         }
@@ -132,13 +196,24 @@ switch($Action) {
         $state=State
         if(@(Running).Count) { throw 'Local test processes already running.' }
         foreach($port in @(27770,27771)) { if(Get-NetUDPEndpoint -LocalPort $port -ErrorAction SilentlyContinue) { throw "UDP port $port is already occupied." } }
+        Test-LocalPair $state.Source $root
         $hostGame=Inside (Join-Path $root 'Host\Game')
         $worlds=Inside (Join-Path $root "$($state.Session)\Worlds")
         $processes=@()
-        $arguments=@('--root',$worlds,'--world','Solo Lab','--port','27770','--no-router','--keep-running')
+        $arguments=@('--root',$worlds,'--world','Solo Lab','--port','27770','--no-router','--loopback-only','--keep-running')
         $processes+=Launch "$hostGame\mods\Shared Wastelands\SharedWastelandsServer.exe" $arguments $hostGame $null
         $processes | ConvertTo-Json | Set-Content (Join-Path $root 'processes.json')
-        Start-Sleep -Seconds 2
+        try { Wait-LocalSocket $processes[0].Id }
+        catch {
+            $p=Get-Process -Id $processes[0].Id -ErrorAction SilentlyContinue
+            if ($p -and $p.Path -eq $processes[0].Path -and $p.StartTime.ToUniversalTime().Ticks -eq $processes[0].Started) {
+                # Never kill a world while it may be restoring or saving records.
+                $request = Inside (Join-Path $worlds 'solo lab/stop.request')
+                if (Test-Path (Split-Path $request)) { (Open-StopRequest $request).Dispose() }
+                Write-Warning 'Check Status for server shutdown before retrying.'
+            }
+            throw
+        }
         foreach($side in @('Host','Client')) {
             $game=Inside (Join-Path $root "$side\Game")
             if((Get-Content "$game\settings.cfg" -Raw) -notmatch '(?m)^User save location=0\r?$') { throw "Local save setting changed for $side." }
@@ -147,6 +222,10 @@ switch($Action) {
             $processes+=Launch "$game\kenshi_x64.exe" @('-nolauncher') $game (Inside (Join-Path $root "$side\Profile"))
             $processes | ConvertTo-Json | Set-Content (Join-Path $root 'processes.json')
             Start-Sleep -Seconds 5
+            $startedGame=Get-Process -Id $processes[-1].Id -ErrorAction Stop
+            if ($startedGame.MainWindowTitle -eq 'Steam Error') {
+                throw "$side reported a Steam error. Further launches stopped. Check the Steam client and use Status before retrying."
+            }
         }
         $processes | Format-Table
     }

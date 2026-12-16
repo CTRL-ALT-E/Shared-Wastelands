@@ -1,5 +1,16 @@
 # Windows test validation
 
+## Local launch prompts - December 16, 2026
+
+**Server verified, game startup pending.** The outpost run had disabled router mapping but still listened on all interfaces. Its executable path changed between labs. Windows Security named the world server and asked for public and private network access. The event does not prove which firewall rule triggered it. No permissions or system settings were changed.
+
+- Rebuilt the x64 server with the v100 build script, including the native gate (2,423 tests, 0 failed, 2 skipped). SHA-256 `8e1315edc78771cc8fc10797baf4b417ad671a798bca23295faf30f7e296233d`. Test mode sets the ENet bind address to IPv4 loopback and disables router mapping. Production defaults are unchanged.
+- Launcher regressions passed (11 PowerShell workflow tests and 6 process isolation tests).
+- The actual Start shortcut stopped before launching with an older server. After staging the rebuild, Preflight detected the already-open test games. No second pair was launched.
+- Ran `python tools/test_join_server.py --staged-server <lab-server>` using the same byte-verified executable twice with fresh worlds. Windows reported exactly one UDP endpoint per server on 127.0.0.1 (49494 and 49503). Both logs confirmed no router request and empty queues on shutdown. No Windows Security prompt observed after the runs. Strict refusal, corrected retry, guest rejoin and permissive order handling passed.
+- The previous game log reported SteamAPI_Init unsuccessful and Steam unavailable. The outpost run started two copied games directly with zero Steam ID overrides while the client was absent at inspection. Both loaded steam_api64.dll. Installed and staged hashes matched for that library, CSteamworks.dll and kenshi_x64.exe. There is no startup return code identifying the exact modal cause. The client started later. Do not infer that a running client allows two simultaneous copies.
+- Next checkpoint: confirm supported isolated game launch and Steam initialization without a modal, then resume the sequence 67 check below with the loopback server. No new game, Steam session or outpost pass in this check.
+
 ## Outpost preparation and paired save check - December 16, 2026
 
 **Blocked before world entry** on the same 476add73 package as the house test. Both staged copies passed the package comparison. Windows Security covered both offline game startup prompts. No network permission granted by the tester. Zero admissions, server stopped normally with an empty write queue. No outpost reconnect or restart was completed.

@@ -10,7 +10,9 @@ Use the workspace launchers in `../local-test/`. Run them as your normal Windows
 
 The Host and Client each have a full game-data copy, an independent player ID, a process-local profile environment, and game-local saves. The copied game's User save location=0 setting selects its own Game/save directory. Each session has separate mod data and a disposable server world. UDP ports 27770 and 27771 use loopback client addresses with router mapping disabled.
 
-The copied Steam games may show `Steam dll error`: acknowledge OK, then accept the normal Kenshi launcher with the copied windowed settings. This local direct-network test does not require Steam discovery.
+Use **Preflight.cmd** before Start. It checks both copies against the installed Steam game, the Steam client and x64 runtime, app ID overrides, local saves and the server build. Start runs the same checks automatically. If a check fails, resolve it before retrying. The launcher never starts Steam or changes accounts. A passing preflight cannot guarantee Steam login or support for simultaneous game copies. If Kenshi reports a Steam error, stop and inspect Status instead of repeatedly starting it.
+
+Keep the staged server at the same path across sessions. The local launcher requires a server built with `--loopback-only` support. The switch binds the world server to 127.0.0.1 and disables router mapping. Start checks the Windows UDP endpoint before launching either game. Do not grant public or private network access for these tests. For a game-free check, run `python tools/test_join_server.py` from a configured Windows build tree. Add `--staged-server <path>` to exercise a byte-identical staged server twice.
 
 On the first run, enter NEW GAME in the Host copy, create a character, and enter the world before doing the same in the Client copy. The launcher configures the connections and separate profiles; reaching the title screen does not itself load a character. Choose different character names so each perspective is easy to identify. Use Alt+Tab to switch windows. Resume both games if either is paused.
 
