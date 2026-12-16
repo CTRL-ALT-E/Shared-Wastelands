@@ -1,5 +1,9 @@
 # Player patch notes
 
+## Shared buildings under review - December 16, 2026 (draft)
+
+The chest and bed worked for both players in the local house test. When we checked the next save, only the guest's copy still listed which house they belonged to. We haven't seen either item disappear or confirmed a permissions problem. We're checking the next reload before changing how buildings are saved. Player-built gates, upgrades and power still need in-game testing.
+
 ## Shared base after reconnecting - December 16, 2026
 
 Two local players saved, closed both games and the server, then returned to the same house in the Hub. They were still teammates with **Base access** set to **Owner only**.

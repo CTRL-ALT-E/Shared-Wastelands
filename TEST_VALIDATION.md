@@ -1,5 +1,17 @@
 # Windows test validation
 
+## Outpost preparation and paired save check - December 16, 2026
+
+**Blocked before world entry** on the same 476add73 package as the house test. Both staged copies passed the package comparison. Windows Security covered both offline game startup prompts. No network permission granted by the tester. Zero admissions, server stopped normally with an empty write queue. No outpost reconnect or restart was completed.
+
+**Passed offline** on Windows with the existing native executable (2,423 tests, zero failures, two skips) and `python tools/test_piece_owners.py` (removed owner, foreign veto, read retry, cache reuse and slot change). No runtime rebuild or gameplay change.
+
+**Paired records** from the completed Hub run below, checked using the production record decoders. With the x64 v100 environment loaded, compile from the repository root with `cl /nologo /EHsc /MD tools\audit_base_pair.cpp src\common\storemeta.cpp /Fobuild\ /Febuild\audit_base_pair.exe`. Run `build\audit_base_pair.exe OWNER_DIR PEER_DIR OWNER_SLOT FULL_KEY [FULL_KEY ...]` on stopped disposable player directories containing own.index and pp.build.rec. Use full keys from the build roster. Exit 0 means the requested completed owner rows and recorded peer copies agree on identity and attachment fields. Exit 1 means at least one missing or inconsistent pair. Exit 2 means invalid input or unverifiable records. This does not check access rights, transforms or live rendering.
+
+- Eight controls behaved as expected. The house passed. Wrong slot, reversed profiles and missing key returned 1. Same profile, different world, flipped byte and truncated file returned 2.
+- Compared the same final guest snapshot against two owner snapshots. For the earlier one, used an isolated copy of the previous record with a reconstructed index entry from the first session log (sequence 57, 776 bytes, CRC c281c5ac). All three keys matched. At sequence 67 (688 bytes, CRC b2de8999) the house still matched. Chest and bed retained the same placement nonces, but the owner now had empty parent keys and world coordinates. Both guest copies still named the house. The owner roster reported both via scan without a parent. No loss of access was observed during the prior run. Whether this affects a subsequent restore remains open. Preserve the original snapshots.
+- Resume with the staged pair after the OS prompt is resolved. Check the chest and bed on entry from sequence 67 before building outside town. Record a player-built house, gate and wall by key, exercise guest lock and unlock, compare after guest reconnect and after both games and the server restart. Then test upgrades and power. Steam accounts remain untested.
+
 ## Shared base - December 16, 2026
 
 **Passed locally** on the Windows package from 476add73 (SHA-256 f0b01755eebaf96ad146a4f611c2500f44a17fc1c8418aa1144a23be1e7b2cc0). Two isolated Kenshi 1.0.68 processes, separate identities and saves, direct local networking. Two paired starts, one full restart of both games and server, four graceful game exits. Both server stops drained all writes. No runtime change.
