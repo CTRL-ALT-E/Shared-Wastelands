@@ -1,5 +1,13 @@
 # Player patch notes
 
+## Local guest checks - December 16, 2026
+
+- If a world requires matching mods, a missing mod can stop the join before your profile loads. In our game test the message named the missing mod. After the host corrected the test world's list, the guest could retry without restarting. Changing installed mods may still require a restart.
+- After saving, closing Kenshi and joining again, the guest returned to the same character and money. No extra profile appeared.
+- We added repeatable tests for different multiplayer versions, missing or changed mods, reversed load order and reconnecting. Hosts who allow different mods can still let a guest in with a warning.
+
+These are local checks of existing behavior. No gameplay or save changes were needed. Steam invites, relay connections and two live players still need [a two-account test](STEAM_TEST_CHECKLIST.md).
+
 ## Windows test patch - safer recovery and clearer multiplayer menus
 
 ### Saves and reconnecting

@@ -23,7 +23,8 @@ struct Client {
     ENetHost *host;
     ENetPeer *peer;
     string id, name;
-    Client(char seed, string n): id(32,seed), name(n) {
+    bool refused;
+    Client(char seed, string n): id(32,seed), name(n), refused(false) {
         host=enet_host_create(NULL,1,2,0,0);
         CHECK(host);
         ENetAddress a;
@@ -36,7 +37,9 @@ struct Client {
     }
     ~Client() {
         // Match EnetTransport's graceful shutdown: immediate disconnect drops queued SAVED.
-        enet_peer_disconnect_later(peer,0);
+        // On REFUSE the server already starts the disconnect. A simultaneous close can
+        // discard its acknowledgement, so service that handshake as the receiver.
+        if(!refused) enet_peer_disconnect_later(peer,0);
         ENetEvent e;
         unsigned start=enet_time_get();
         while(peer->state!=ENET_PEER_STATE_DISCONNECTED && enet_time_get()-start<3000) {
@@ -151,6 +154,7 @@ int main(int argc,char** argv) {
         if(i==4) m.active.pop_back();
         guest.hello(0,m,i==0,i==1);
         Bytes b=guest.waitFor(42);
+        guest.refused=true;
         unsigned reason=99; size_t at=8;
         CHECK(coopmods::ModGetU32(b,&at,&reason));
         CHECK(reason==(unsigned)(i==0?coopstore::kRefuseProtocol:i==1?coopstore::kRefuseLiveProtocol:coopstore::kRefuseMods));
