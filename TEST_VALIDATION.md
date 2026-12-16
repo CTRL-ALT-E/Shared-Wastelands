@@ -1,5 +1,14 @@
 # Windows test validation
 
+## Outpost restart and guest rejoin - December 16, 2026
+
+One full restart of both games and the world server from the previous outpost saves, then a separate guest quit and reconnect while the same host and server stayed online. Three isolated game starts in this pass. Same 476add73 game package with the 8e1315ed loopback server. Each game start displayed Steam dll error once and ran direct only. No firewall prompt observed.
+
+- Both games loaded one completed gate (5/5), upgraded wall (2/2) and generator (13/13) at the original keys, owner slot 0, no live old wall. The gate was shut and locked at generation 4. Both generator switches were on.
+- The guest completed a leave save in 359 ms. During the absence the host switched off the generator. The returning guest saw it off, all three structures and the same locked gate. Guest unlock produced generation 5 on both sides. Guest relock reached generation 6 on the host. Switching the generator on again reached the guest.
+- In-engine command checks, not mouse-driven upgrade controls. Both final leave saves completed (390 and 437 ms). Server drained. The stopped-profile audit matched the same three building keys and nonces. QuickCheck passed strict refusal, corrected retry, saved rejoin, permissive order and both endpoint checks. No code fix indicated.
+- Guest-initiated upgrade, connected wall geometry, actual grid output and two-account Steam remain open. The upgrade test command is owner-only. Use the normal guest build UI with research unlocked. See [short Steam pass](STEAM_TEST_CHECKLIST.md).
+
 ## Player-built outpost and startup prompts - December 16, 2026
 
 One new local pair after closing both old launcher windows. Both games verified against package 476add73 before substituting only the loopback test server (8e1315ed, see below). Both disposable profiles used relaybridge=off. Verified the server socket at 127.0.0.1:27890. No Windows Security dialog observed. Both copied games displayed Steam Error / Steam dll error once each despite an active Steam client, matching runtime files and no app ID overrides. Both proceeded after OK, reported SteamAPI_Init unsuccessful and loaded via direct networking. The client process check alone cannot predict this error. Cause unresolved. No further startup attempts.

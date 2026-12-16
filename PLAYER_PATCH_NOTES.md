@@ -2,7 +2,7 @@
 
 ## Shared outpost checks - December 16, 2026 (draft)
 
-In a local two-player test, a teammate unlocked and relocked a new gate. Both players saw the same upgraded wall and the wind generator turn off and back on. We checked the saved building records after both players quit. We still need to revisit this outpost after a restart and try upgrading as the guest.
+In a local two-player test, a teammate unlocked and relocked a new gate. Both players saw the same upgraded wall and the wind generator turn off and back on. After both players and the server restarted, the gate stayed locked and the upgraded wall appeared once. The host switched off the generator while the guest was away. On returning, the guest saw it off and could unlock and relock the gate. These are local test results. We still need to try upgrading from the guest's screen.
 
 The firewall prompt did not return during this test. Both copied games still showed a Steam error even with Steam open. These results cover local connections only.
 
