@@ -1,5 +1,9 @@
 # Player patch notes
 
+## Interrupted chest transfers (draft)
+
+Fixed a case where a full chest history could forget a newly returned item immediately. If the confirmation went missing, a retry could ask the game to put the same item back twice. The local regression now counts one placement across three attempts. An interrupted transfer still needs checking in a live game.
+
 ## Shared outpost checks - December 16, 2026 (draft)
 
 In a local two-player test, a teammate unlocked and relocked a new gate. Both players saw the same upgraded wall and the wind generator turn off and back on. After both players and the server restarted, the gate stayed locked and the upgraded wall appeared once. The host switched off the generator while the guest was away. On returning, the guest saw it off and could unlock and relock the gate. These are local test results. We still need to try upgrading from the guest's screen.

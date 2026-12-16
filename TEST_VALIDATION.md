@@ -1,5 +1,20 @@
 # Windows test validation
 
+## I05 interrupted chest return - December 16, 2026
+
+**Confirmed decision error, corrected in 3360057.** The in-game outpost pass below predates this fix. No item duplication was induced in Kenshi. The regression uses production return encoding, decoding, holder decision, ledger writing, serialization and reload. It counts requests to place an item, without creating an engine item.
+
+1. Populate holder 0's 64 receipt slots with older requests from player 2. Send a new return from player 1. Its ID sorts lower because the player number occupies higher bits than the request counter. Previously the capacity limit discarded this new ID in the same write, even though the item was accepted.
+2. Drop the success response, reload the written ledger and replay the same message twice. The original code requested another placement. A second failing fixture included an adjacent return and a clock-based change in the same write. Both failed with the lost-DONE assertion.
+3. The corrected code favors the current batch over earlier returns when choosing what to discard. The normal clock cutoff, sorted bytes, slot sizes, save format and protocol are unchanged. The integrated batch case in t1533d_review_folds now requests one placement and answers both repeats as already present. A separate local matrix passed 768 write/reload combinations (known base or new line, three requester slots, ascending or descending order, 1 to 64 returns).
+
+**Limits and next checkpoint.** The history remains bounded. A later write may retire an older receipt, and a single batch over 64 cannot fit. Exercise an interrupted real chest transfer across a writer change, lose the acknowledgment, reload and count items in the chest, on the ground and in both inventories. Include late replays after subsequent writes. Two-account invite and relay coverage is also outstanding.
+
+**Windows validation.** v100 x64 native suite: 2,423 tests, 0 failures, 2 existing skips (external squad evidence and optional report unpacker unavailable). Both the single-return and batched focused tests passed. All 863 address rows carried signatures. The unchanged-input stamp reused the previous proof. RVA scan: 572 files, zero unexpected matches, zero stale exceptions. Layout, plugin link, 174 MyGUI imports, loader, server and installer gates passed. A fresh extraction of the 17-file mod payload passed check_friend_build.py.
+
+- Local ZIP `build/package/i05-return-local-3360057a.zip`, SHA-256 `9224879a7460101c4c1d86ccb0ec857dd362fc44556ab433f81c61b851826589`.
+- Package ID `6ac07d607814f0c27a859468806b5088d19390a9d9dcd726e1050aac7b968a63`. QuickCheck ran the extracted server from the local lab. Both loopback-only starts, refusal cases, corrected retry, guest rejoin, permissive order and clean shutdown passed. Only the QuickCheck server was updated. For future game tests stage and verify this complete package on both copies. No game or Steam claim for this ZIP.
+
 ## Outpost restart and guest rejoin - December 16, 2026
 
 One full restart of both games and the world server from the previous outpost saves, then a separate guest quit and reconnect while the same host and server stayed online. Three isolated game starts in this pass. Same 476add73 game package with the 8e1315ed loopback server. Each game start displayed Steam dll error once and ran direct only. No firewall prompt observed.
