@@ -53221,6 +53221,47 @@ void t_t1533e_itemtake_split_road()
 void t_t1533d_review_folds()
 {
     using namespace coopbrec;
+    /* I05: a new RETURN from a lower asker sorts before a full slot of older returns.
+       Lose DONE, write and reload the ledger, then replay the same wire request. */
+    {
+        BoxLedger base; base.line = 99ULL;
+        for (unsigned int i = 1; i <= kBlMaxPerSlot; ++i)
+            BoxLedgerAdd(&base, 0, coopret::LedgerId(2, i));
+        coopret::ReturnMsg m;
+        m.asker = 1; m.holder = 0; m.reqId = 1001;
+        m.ledgerId = coopret::LedgerId(m.asker, m.reqId);
+        m.boxKey = "chest"; m.section = "backpack_content"; m.item = "unit";
+        std::vector<char> wire;
+        if (!coopret::EncodeReturn(m, &wire)) Fail("I05: return encode");
+        int placements = 0;
+        for (int attempt = 0; attempt < 3; ++attempt)
+        {
+            coopret::ReturnMsg r;
+            if (!coopret::DecodeReturn(&wire[0], wire.size(), &r)) Fail("I05: return decode");
+            const int found = BoxLedgerFind(base, r.holder, r.ledgerId);
+            const int action = coopret::HolderDecide(1, 1, 1, 0, coopret::LedgerSaysIn(found, 0));
+            if (action == coopret::kHdPlaceBox)
+            {
+                ++placements;
+                std::vector<BoxLedgerEntry> add, del;
+                add.push_back(BoxLedgerEntry(r.holder, r.ledgerId));
+                add.push_back(BoxLedgerEntry(r.holder, coopret::LedgerId(1, 1002)));
+                add.push_back(BoxLedgerEntry(r.holder, 42ULL));
+                BoxLedger write;
+                BoxLedgerForWrite(1, base, 0, BoxLedger(), 0ULL, add, del, &write);
+                std::vector<char> bytes; size_t off = 0;
+                if (!BoxLedgerPut(&bytes, write) || !BoxLedgerGet(&bytes[0], bytes.size(), &off, &base)
+                    || off != bytes.size()) Fail("I05: ledger reload");
+            }
+            else if (action != coopret::kHdAlreadyIn) Fail("I05: unexpected replay answer");
+        }
+        if (placements != 1) Fail("I05: lost DONE placed the lower-asker return again after reload");
+        if (BoxLedgerFloor(base, 0) != 42ULL || base.slots[0].ids.size() != kBlMaxPerSlot ||
+            BoxLedgerFind(base, 0, m.ledgerId) != kBlExact || BoxLedgerFind(base, 1, m.ledgerId) != kBlAbsent ||
+            BoxLedgerFind(base, 0, coopret::LedgerId(1, m.reqId + 1)) != kBlExact ||
+            BoxLedgerFind(base, 0, coopret::LedgerId(1, m.reqId + 2)) != kBlAbsent)
+            Fail("I05: incorrect return scope, floor or capacity");
+    }
     /* fold 5: more than kBlMaxPerSlot return ids under one slot */
     {
         BoxLedger l; l.line = 0x77ULL;

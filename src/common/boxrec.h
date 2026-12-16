@@ -417,7 +417,9 @@ inline int BoxLedgerFind(const BoxLedger& l, int slot, unsigned long long id)
    floor already). Over kBlMaxPerSlot: the oldest leave and the floor rises to them - a clock id's only: a RETURN's id (BlIsReturnId, above
    every clock id) leaving never moves the floor, so the slot's clock ids never read 'too old to tell' and new ones are still taken (T-1533).
    A new slot past kBlMaxSlots is left out (flags). */
-inline void BoxLedgerAdd(BoxLedger* l, int slot, unsigned long long e)
+inline int BoxLedgerEntryHas(const std::vector<BoxLedgerEntry>& v, int slot, unsigned long long id);
+inline void BoxLedgerAdd(BoxLedger* l, int slot, unsigned long long e,
+                         const std::vector<BoxLedgerEntry>* writing = 0)
 {
     const unsigned long long id = BlId(e);
     if (l == 0 || !BrSlotOk(slot) || id == 0ULL) return;
@@ -438,8 +440,25 @@ inline void BoxLedgerAdd(BoxLedger* l, int slot, unsigned long long e)
     s.ids.insert(s.ids.begin() + (long)at, e);
     while (s.ids.size() > kBlMaxPerSlot)
     {
-        if (BlIsReturnId(s.ids[0]) == 0 && BlId(s.ids[0]) > s.floor) s.floor = BlId(s.ids[0]);
-        s.ids.erase(s.ids.begin());
+        size_t drop = 0;
+        if (BlIsReturnId(s.ids[0]) == 0)
+        {
+            if (BlId(s.ids[0]) > s.floor) s.floor = BlId(s.ids[0]);
+        }
+        else
+        {
+            /* I05: RETURN ids sort by asker, not arrival. Keep this write's receipts ahead
+               of older returns so losing DONE cannot immediately place the unit again.
+               If the batch itself exceeds capacity, retain the existing bounded ordering. */
+            for (size_t i = 0; i < s.ids.size(); ++i)
+            {
+                if (BlId(s.ids[i]) == id) continue;
+                if (writing != 0 && BoxLedgerEntryHas(*writing, slot, BlId(s.ids[i]))) continue;
+                drop = i;
+                break;
+            }
+        }
+        s.ids.erase(s.ids.begin() + (long)drop);
     }
 }
 /* the id leaves the ledger (an ask served and then put back): it reads absent; the floor is unchanged */
@@ -475,7 +494,7 @@ inline void BoxLedgerForWrite(int baseHave, const BoxLedger& base, int keptHave,
         out->line = newLine;
     }
     for (size_t i = 0; i < del.size(); ++i) BoxLedgerDel(out, del[i].slot, del[i].id);
-    for (size_t i = 0; i < add.size(); ++i) BoxLedgerAdd(out, add[i].slot, add[i].id);
+    for (size_t i = 0; i < add.size(); ++i) BoxLedgerAdd(out, add[i].slot, add[i].id, &add);
 }
 /* e into a list of entries (exact when either is). 1 = added */
 inline int BoxLedgerEntrySet(std::vector<BoxLedgerEntry>* v, int slot, unsigned long long e)
