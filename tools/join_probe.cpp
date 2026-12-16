@@ -35,13 +35,18 @@ struct Client {
         CHECK(enet_host_service(host,&e,6000)>0 && e.type==ENET_EVENT_TYPE_CONNECT);
     }
     ~Client() {
-        enet_peer_disconnect(peer,0);
+        // Match EnetTransport's graceful shutdown: immediate disconnect drops queued SAVED.
+        enet_peer_disconnect_later(peer,0);
         ENetEvent e;
         unsigned start=enet_time_get();
-        while(enet_time_get()-start<2000 && enet_host_service(host,&e,200)>0) {
+        while(peer->state!=ENET_PEER_STATE_DISCONNECTED && enet_time_get()-start<3000) {
+            int result=enet_host_service(host,&e,100);
+            CHECK(result>=0);
+            if(!result) continue;
             if(e.type==ENET_EVENT_TYPE_DISCONNECT) break;
             if(e.type==ENET_EVENT_TYPE_RECEIVE) enet_packet_destroy(e.packet);
         }
+        CHECK(peer->state==ENET_PEER_STATE_DISCONNECTED);
         enet_host_destroy(host);
     }
     void sendFrame(int type,const Bytes& b) {
