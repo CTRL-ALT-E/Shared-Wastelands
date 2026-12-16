@@ -1,5 +1,16 @@
 # Windows test validation
 
+## Player-built outpost and startup prompts - December 16, 2026
+
+One new local pair after closing both old launcher windows. Both games verified against package 476add73 before substituting only the loopback test server (8e1315ed, see below). Both disposable profiles used relaybridge=off. Verified the server socket at 127.0.0.1:27890. No Windows Security dialog observed. Both copied games displayed Steam Error / Steam dll error once each despite an active Steam client, matching runtime files and no app ID overrides. Both proceeded after OK, reported SteamAPI_Init unsuccessful and loaded via direct networking. The client process check alone cannot predict this error. Cause unresolved. No further startup attempts.
+
+- The earlier Hub save loaded. Both games listed the same three completed pieces and one free bed. The host opened the chest with two loaves still visible. The earlier parent-field difference did not prevent this load.
+- Kenshi 1.0.68, two game processes, one server. In-game command handlers exercised the placement cursor and commit for a makeshift gate and wind generator. Test materials and progress completed construction. Gate owner slot 0, guest copy slot 1 with owner 0. The host closed the gate. Guest unlock and relock produced matching closed states in both games, lock words 0 and 3 at generations 3 and 4.
+- A lone makeshift wall was created by the test placement helper after uneven terrain blocked ordinary placement. The first upgrade had no target. After Defensive Walls research (2915-gamedata.base), the host upgraded 3005 to 3004. Both rosters retired the old key and showed the new wall live at 2/2. This does not prove normal wall placement, joined wall geometry or a guest-initiated upgrade.
+- Both games linked the generator to outpost 1 and recorded owner slot 0. The guest applied both host switch changes (1 to 0 to 1). No battery or loaded-grid claim.
+- Manual quicksave was refused as designed. Both leave saves completed via the menu (328 and 406 ms). Server drained. The stopped-profile audit matched all three new keys, including placement nonces and owner slots. No runtime permission change.
+- Next check after resolving startup: reload both saved profiles and compare gate 3007 at (-39200,-5500), wall 3004 at (-39192.7,-5346.8) and generator 1999 at (-39200,-5200). Verify gate lock, ownership, wall count and generator switch after a full restart and a guest reconnect. Neither was exercised for this new outpost. No Steam invite or two-account check.
+
 ## Fast local checks - December 16, 2026
 
 Measured the same staged x64 server (8e1315ed) and two fresh policy scenarios with a stopwatch around Python, including process startup. One run per configuration on the same PC, not a benchmark average.

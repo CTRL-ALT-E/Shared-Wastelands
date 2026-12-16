@@ -1,5 +1,11 @@
 # Player patch notes
 
+## Shared outpost checks - December 16, 2026 (draft)
+
+In a local two-player test, a teammate unlocked and relocked a new gate. Both players saw the same upgraded wall and the wind generator turn off and back on. We checked the saved building records after both players quit. We still need to revisit this outpost after a restart and try upgrading as the guest.
+
+The firewall prompt did not return during this test. Both copied games still showed a Steam error even with Steam open. These results cover local connections only.
+
 ## Local testing - December 16, 2026 (draft)
 
 The solo test server now listens only on your PC. Two consecutive server tests passed without a firewall prompt observed. The test launcher checks Steam and both game copies before starting. We haven't confirmed a fresh game launch without the Steam error yet. Normal multiplayer hosting is unchanged.
