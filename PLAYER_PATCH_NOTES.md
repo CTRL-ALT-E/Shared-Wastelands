@@ -1,5 +1,15 @@
 # Player patch notes
 
+## Shared base after reconnecting - December 16, 2026
+
+Two local players saved, closed both games and the server, then returned to the same house in the Hub. They were still teammates with **Base access** set to **Owner only**.
+
+- Both players opened the door. The guest requested a lock, the host closed the door, and both saw it lock. The guest unlocked it again.
+- Both opened the chest and took one loaf each. Both games showed the same count after each turn, from four to three to two.
+- Both used the same bed in turn. The other player saw the sleeping animation, and both games showed the bed free afterward.
+
+These checks passed on the existing build. No permission changes were needed. The next check is the same sequence with two Steam accounts.
+
 ## Local guest checks - December 16, 2026
 
 - If a world requires matching mods, a missing mod can stop the join before your profile loads. In our game test the message named the missing mod. After the host corrected the test world's list, the guest could retry without restarting. Changing installed mods may still require a restart.
@@ -35,6 +45,6 @@ The downloadable package uses portable build labels and manifests; private devel
 
 ### What remains untested
 
-This candidate has not had a new two-player Steam invite/relay session. Populated Steam friend lists, Internet hosting, broad mod combinations, reset/import gameplay, and shared-base permissions need further acceptance testing. Local engine-handler tests are not proof that every multiplayer situation works.
+This candidate has not had a new two-player Steam invite/relay session. Populated Steam friend lists, Internet hosting, broad mod combinations, reset/import gameplay, and shared-base permissions over Steam need further acceptance testing. Local engine-handler tests are not proof that every multiplayer situation works.
 
 Use a disposable game copy and world for this test patch. No save-format migration or automatic cleanup of recovery copies is included. Existing upstream history, licenses and attribution are retained.

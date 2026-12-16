@@ -10,3 +10,7 @@ Use two Steam friends on separate PCs, disposable installs and new saves. Keep n
 6. Record pass/fail per step, build IDs, elapsed join time and any exact message. Keep raw logs local and redact passwords, addresses and Steam IDs. Stop on unexpected new-profile prompts or missing data. Confirm the actual connection path from diagnostics before claiming relay coverage.
 
 Local comparison: `python tools/test_join_server.py` after a Windows server build runs two ENet test clients against disposable world folders. It checks protocol and mod admission, retry, saved-profile markers and slots. The server uses its standard listener with router mapping disabled. These clients do not run Steam, simulate inventory or load Kenshi saves.
+
+## Shared base follow-up
+
+With Base access set to Owner only, confirm that the guest cannot open the host's chest before joining the team. Form a team, place four loaves in the chest, save and restart both games and the world server. Rejoin without inviting the guest back to the team. Take turns opening the same door, locking and unlocking it, taking one loaf each and sleeping in the same bed. Compare the lock state, remaining two loaves and vacant bed on both screens. Then leave the team and check that private access is revoked.

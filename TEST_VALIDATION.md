@@ -1,5 +1,16 @@
 # Windows test validation
 
+## Shared base - December 16, 2026
+
+**Passed locally** on the Windows package from 476add73 (SHA-256 f0b01755eebaf96ad146a4f611c2500f44a17fc1c8418aa1144a23be1e7b2cc0). Two isolated Kenshi 1.0.68 processes, separate identities and saves, direct local networking. Two paired starts, one full restart of both games and server, four graceful game exits. Both server stops drained all writes. No runtime change.
+
+1. Set Base access to Owner only. Buy a ruined Storm House in the Hub as slot 0, repair it, build a General Storage Chest and Bed inside and add four loaves. Use disposable data and engine test commands for setup. Before team formation, slot 1 saw the door refusal and the chest open was denied. Invite and accept, save both sides and stop the server.
+2. Restart without a new invitation. Confirm founder slot 0 and member slot 1, one restored house with its original furniture and four loaves. Use the engine door orders on the closed door as each character. Both produced named open events. The guest toggled lock intent while open. Closing at the host yielded a closed, locked door on both sides (generation 11). Guest unlock yielded closed and unlocked on both (generation 12).
+3. Open the same inventory on each side in turn through the engine loot window and transfer one unit via the split path. Both logs showed 4, 3, 2. A split request without a visible inventory was correctly refused and left four. This checks the chest count, not every possible inventory transaction.
+4. With the characters on the ground floor, right-click the same bed as guest, get up, then repeat as host. Verify Sleeping and sleepinbed on the active player, the matching remote pose with the same bed and house keys, occupancy 1/1 during each turn and 0/1 after the host stood up. A scripted task number alone did not establish sleep. The pass is based on actual right-clicks, visible state and both logs.
+
+Only the bed was tested via normal mouse interaction. Door and storage actions used the game's handlers through test commands. No simultaneous contention, ex-member, player-built outpost, upgrade, Steam or Internet claim. Repeat with two accounts using the [Steam checklist](STEAM_TEST_CHECKLIST.md).
+
 ## Guest admission and reconnect - December 16, 2026
 
 Local Windows test package built from 476add73baaaa44d0fba9bfc02397ba03fa3a23a. Runtime sources unchanged from 053493b. Later changes only refine the test and documentation. No new release.
