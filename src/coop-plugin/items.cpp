@@ -8592,6 +8592,7 @@ struct ItLapsed
     int localIsBox;                     /* T-164 211: carried across from ItPending - our half is a box, named by its key */
     char localBoxKey[kBoxKeyCap];
     int ghostIsBox;                     /* T-889 fold 4 (G1): carried across from ItPending - a late take's in line names its kind (box / take) */
+    int returnedBox;  /* I05: this lapsed TAKE was answered not placed. Reset with the ring entry. */
     /* P7y (F572): carried across from ItPending so the late removal can be exact. */
     void* localItem;
     int quantity;
@@ -19717,6 +19718,15 @@ void HovTick(unsigned int now)
                      + std::string(hovrec::KindName(l.kind)) + ") to slot " + N((long long)l.otherSlot) + " (itemHandover query)");
     }
 }
+// Called only for a verified holder with no receiver line. Keep the
+// decision on the existing timeout row, never by item type or inventory slot.
+void HovNoteBoxReturn(const hovrec::HandMsg& m, int notPlaced)
+{
+    ItLapsed* lp = const_cast<ItLapsed*>(ItLapsedFind(m.reqId));
+    if (lp && coopesc::ReturnedBoxTake(notPlaced, lp->ghostIsBox, lp->trade, lp->dir,
+            lp->takeOneConsume, HovMe(), (int)m.asker, net::ItemAskedSlot(m.reqId), (int)m.holder))
+        lp->returnedBox = 1;
+}
 /* the receiver answers the holder's QUERY */
 void HovOnQueryAsReceiver(const hovrec::HandMsg& m, int from)
 {
@@ -19739,6 +19749,7 @@ void HovOnQueryAsReceiver(const hovrec::HandMsg& m, int from)
     unsigned long long applied = 0ULL;
     const int v = (have != 0) ? HovReceiverVerdict(&l, key, &live, &applied, &looked)   /* T-889 fold 5: shared with CLOSED 1 after a load */
                               : hovrec::Verdict(0, hovrec::kVNone, 0, 0, 0, markRule, 1, (f >= 0) ? 1 : 0);
+    if (f == 0) HovNoteBoxReturn(m, v == hovrec::kVNot);
     HovSend(hovrec::kMsgVerdict, (int)m.asker, m.reqId, (int)m.holder, v, from);
     DebugLog("[ITEMS] T-889 VERDICT " + N((long long)v) + " for " + HovWhy((int)m.asker, m.reqId, (int)m.holder) + " to slot " + N((long long)from)
              + " (in line " + N((long long)have) + ", live " + N((long long)live) + ", record seq " + N((long long)applied) + ", save mark " + N((long long)mark)
@@ -19896,6 +19907,7 @@ void HovOnClosed(const hovrec::HandMsg& m, int from)
     if (f < 0) return;   /* not readable now: the holder asks / re-sends again */
     if (f == 0)
     {
+        if (m.value == hovrec::kClosedReturned) HovNoteBoxReturn(m, 1);
         g_hovPlacedMem.erase(key);
         if (m.value == hovrec::kClosedPlaced || m.value == hovrec::kClosedReturned) HovSend(hovrec::kMsgAck, (int)m.asker, m.reqId, (int)m.holder, m.value, from);
         return;
@@ -40918,7 +40930,9 @@ void ApplyItemConfirm(const ItemConfirmMsg& cf, unsigned int fromPeer)
             return;
         }
         {   /* inv7c: a late ok answer to a TAKE - the owner is holding it in escrow for our answer */
-            const int lt = coopesc::LateTakeAction(cf.ok, lp->trade, lp->dir, lp->refunded);
+            const int lt = coopesc::LateTakeAction(cf.ok, lp->trade, lp->dir, lp->refunded, lp->returnedBox);
+            if (lt == coopesc::kLtAnswerNo && lp->returnedBox)
+                DebugLog("[ITEMS] I05 late box confirmation " + N((long long)cf.id) + " refused after return decision (no placement)");
             if (lt == coopesc::kLtPlace) { ItLateTakePlace(lp, cf); return; }
             if (lt == coopesc::kLtAnswerNo) { ++g_escLateTakeRefused; ItTakerAnswer(0, cf.id, 0); }
         }

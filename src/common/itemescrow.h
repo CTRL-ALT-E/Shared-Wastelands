@@ -102,9 +102,20 @@ inline int PutBackArm(int placed, int itemLive)
    plain take - or a purchase whose timeout refund did not move money - is completed (placed); a purchase we already refunded
    is answered PLACED ok=0 so the owner puts the item and the shopkeeper's cats back. Anything else: nothing. */
 const int kLtNone = 0, kLtPlace = 1, kLtAnswerNo = 2;
-inline int LateTakeAction(int ok, int trade, int dir, int refunded)
+// The receiver has authorized the holder to put this timed-out split back.
+// A later positive confirmation must agree with that decision even if CLOSED
+// is still in flight. Ordinary late takes still need their escrow placement.
+inline bool ReturnedBoxTake(int notPlaced, int box, int trade, int dir, int consume,
+                            int me, int asker, int asked, int holder)
+{
+    return notPlaced && box && !trade && !dir && !consume && me >= 0 && me == asker
+        && asked >= 0 && asked == holder && holder != me;
+}
+
+inline int LateTakeAction(int ok, int trade, int dir, int refunded, int returnedBox = 0)
 {
     if (dir != 0 || ok == 0) return kLtNone;
+    if (returnedBox && !trade) return kLtAnswerNo;
     if (trade == 0 || refunded == 0) return kLtPlace;
     return kLtAnswerNo;
 }
