@@ -71,6 +71,7 @@
 #include "../common/givelate.h"   /* give1: the late-give removal, the cancel refunds and the confirmdelay lever's parse */
 #include "../common/showmove.h"   /* T-164 non-shop road: a move with the other game's character / box / pack shows at once */
 #include "../common/handrec.h"   /* T-889 step 2: the hand-over record pp.handover */
+#include "../common/splitreturn.h"
 #include "../common/itemreturn.h"   /* T-1533: an escrowed take's unit returned to its box's writer now (RETURN / RETURN ANSWER) */
 #include "../common/hovground.h"   /* T-1039: which ground item a hand-over line may remove - the item itself, by its name */
 #include "../common/itemescrow.h"   /* inv7c: the escrow's pure decisions (an interrupted TAKE is never rolled back blindly) */
@@ -66064,6 +66065,26 @@ void BoxLockNote(const char* p, size_t n, unsigned int fromPeer)
 }
 
 /* one kept record whose area is loaded and settled here, not decided yet at this load. 1 = a swap ran (the scan's budget). */
+// I05: read without moving or rewriting any handover lines. Only a clean
+// initial owner apply can account for a held split from the previous session.
+static bool BoxSplitCandidate(::Inventory* inv, const coopbrec::BoxHeader& kh,
+                              const cooppar::ParityBox& a, hovrec::HandLine* line)
+{
+    if (kh.ownerSlot < 0 || kh.ownerSlot != kh.writerSlot || !coop::OwnOverlayMarkRule()) return false;
+    std::string text;
+    int missing = 0;
+    if (!coop::OwnTextRead(hovrec::HandFile(), &text, &missing) || text.empty()) return false;
+    std::vector<std::string> lines;
+    hovrec::HandSplit(text, &lines, 0);
+    if (!hovrec::SplitClaim(lines, a.key, kh.ownerSlot, kh.writerSlot, coop::OwnOverlayMarkSeq(), line) ||
+        HovLiveNow(HovKey(line->askerSlot, line->reqId, line->holderSlot, line->role))) return false;
+    ItemConfirmMsg cf;
+    if (!HovDecode(*line, &cf) || cf.id != line->reqId) return false;
+    std::vector<cooppar::ParityItem> saved;
+    int skipped = 0;
+    return ItParityContents(inv, &saved, &skipped) && !skipped && hovrec::SplitRestored(saved, a.items, *line, cf);
+}
+
 int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std::vector<cooppar::ParityItem>& items, BoxRecW& w, DWORD now)
 {
     void* b = ItBoxResolve(kh.key.c_str());
@@ -66240,6 +66261,7 @@ int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std:
     int merging = ItHandbackMergeBuild(a, inv, &merged, &mergeHolder, &mergeHolderAt, &keepWhy);
     g_boxApplyMerge = 0;
     if (merging == -1) { ++g_baBusy; w.applyState = coopbrec::kBasWait; return 0; }   /* this game's items not matched row for row yet */
+    const bool plainLoad = merging == 0 && !w.haveMine && !w.applyTries && trRead && !trUnread;
     if (merging == -2)
     {   /* the moves held here cannot be laid on top of the record: the stored record goes in as it is (it wins) */
         ++g_baMergePlain; merging = 0;
@@ -66248,6 +66270,8 @@ int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std:
     }
     const int noRebuild = (shop != 0 && ItShopFacadeUpdateSlot(shop) == 0) ? 1 : 0;
     int swapRan = 0, removeFailed = 0;
+    hovrec::HandLine split;
+    const bool restored = plainLoad && BoxSplitCandidate(inv, kh, a, &split);
     const int swapped = BoxRecLay(inv, (merging > 0) ? merged : a, &mergePlaced, &swapRan, (merging > 0) ? &removeFailed : 0);
     if (swapped < 0) { ++g_baNoMaker; w.applyState = coopbrec::kBasWait; return 1; }   /* nothing was removed */
     ItBoxTraceLoad("load (this game writes the box)", id, key, kh, trBefore, trRead, trUnread, (merging > 0) ? merged.items : items, (merging > 0) ? 1 : 0, swapped);
@@ -66266,6 +66290,19 @@ int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std:
     if (r == coopbrec::kBarApplied)
     {
         w.applyState = coopbrec::kBasDone; w.applyTries = 0; w.haveMine = 1; w.mineGen = kh.generation; ShopUndoNoteOn(id, shoprec::kUnSet);
+        if (restored && swapRan)
+        {
+            unsigned int digest = 0;
+            long long count = 0, unread = 0;
+            if (ItParityDigest(inv, &digest, &count, &unread) && !unread && count == (long long)items.size() && digest == a.digest)
+            {
+                // Use the normal RETURN receipt. A later not-placed verdict
+                // must not rebuild the same units a second time.
+                BoxLedgerServe(key, split.holderSlot, coopret::LedgerId(split.askerSlot, split.reqId),
+                               std::vector<coopbrec::BoxLedgerEntry>(), 1);
+                DebugLog("[ITEMS] I05 restored split on load " + HovWhy(split.askerSlot, split.reqId, split.holderSlot));
+            }
+        }
         InvNetHoldEnd(key);   /* the safety net's baseline stays what the other games have: its next visit sends the box's difference */
         if (merging > 0)
         {   /* the box is the record with this game's moves on top: written as the next generation */
