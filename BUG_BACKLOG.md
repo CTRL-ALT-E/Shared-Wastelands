@@ -83,6 +83,8 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 
 ## S05 Mining and machine jobs do not restore
 
+- **Local partial fix e350484.** Reproduced changed guest job handles on standard iron and copper. See TEST_VALIDATION.md and orejobs.h. The manual refinery retained its target. Other machinery, custom deposits, cross-PC profiles and Steam checks remain open.
+
 - **Evidence and status:** [GitHub #9](https://github.com/Melaus123/Shared-Wastelands/issues/9), 0.4.5/0.4.6 notes. Partial.
 - **Severity, complexity, dependencies:** P1 / L / B02,B05.
 - **Implementation and suspected cause:** `items.cpp::JobTargetNote`, `JobTargetWordsHere`; `joblog.h::JobTargetKind`, `piecerec.h`. Building work state and a worker's job target are different data. Job diagnostics distinguish unresolved handles. Persisting machine state does not establish that natural ore target identity survives reload.
