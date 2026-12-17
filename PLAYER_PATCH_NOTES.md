@@ -1,5 +1,11 @@
 # Player patch notes
 
+## Guest mining orders - local test build only
+
+Guests can resume standing jobs at the same standard iron and copper deposits after reconnecting, even when Kenshi changes the deposit's internal number. The mod remembers confirmed targets on that PC and repairs the existing orders in place. Priority stays the same. If a mining order was already broken before this update, you may need to assign it once more while the deposit is loaded.
+
+Two local games kept all four jobs in order after a reconnect and a full restart. This change covers standard iron and copper deposits only. Custom mines and general machinery still need separate testing.
+
 ## Separate follow-up after 2026.12.17.2
 
 Keep Buildings now stops before resetting if it cannot read an existing building list from an earlier reset or its recorded progress. This protects property still waiting to load. Close any program holding the file open or recover a valid copy before trying again.

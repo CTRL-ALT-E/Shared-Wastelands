@@ -39,6 +39,8 @@
 // The verdicts are decided on the MAIN THREAD (FarmTick) with items.cpp's writer ladder; engine writes (apply, the writer's
 // operate for a request, the lever) happen at the K2 safe point (FarmDrain). Farms are re-found by key every time through
 // this file's own hint (ObjectByPositionKeyHint: the pointer is re-proved each drain, never trusted across frames).
+#include "../common/orejobs.h"
+#include "ownstore.h"
 #include "farm.h"
 #include "../common/leverpick.h"   /* T-1218: TEST-ONLY picks by key - exactly one, or `#<k>` */
 #include "addresses.h"      /* AddrReg - the names below come from the address table */
@@ -2726,12 +2728,76 @@ static int JbOnMain()
     const unsigned long m = StoreMainThreadId();
     return (m != 0 && ::GetCurrentThreadId() == (DWORD)m) ? 1 : 0;
 }
+// Local advisory data only. A guest can reload a different handle for the
+// same natural deposit. Never infer a target from distance or recreate jobs.
+static orejobs::Hints g_oreHints;
+static std::string g_oreDir, g_oreWorld;
+static DWORD g_oreNext = 0;
+static int g_oreCursor = 0;
+static void GuestOreJobs(::Character** chars, int count, bool leaving)
+{
+    if (ConfigRole() != kRoleClient || !count || !JbOnMain() || EngineWritesBlocked()) return;
+    const std::string world = StoreLinkWorldId(), dir = OwnStoreDir();
+    if (world.empty() || dir.empty()) return;
+    const std::string file = "mining-targets.txt";
+    if (dir != g_oreDir || world != g_oreWorld)
+    {
+        std::string text; int missing = 0;
+        g_oreHints.clear();
+        if (OwnTextRead(file, &text, &missing)) orejobs::Decode(text, world, g_oreHints);
+        else if (!missing) return;
+        g_oreDir = dir; g_oreWorld = world;
+        DebugLog("[JOBS] guest mining hints loaded for this world");
+    }
+    bool changed = false;
+    int budget = 16;
+    for (int step = 0; step < count; ++step)
+    {
+        const int i = (g_oreCursor + step) % count;
+        int standing, n, types[16]; unsigned int hands[80]; void* buildings[16];
+        if (!StandingJobsRead(chars[i], &standing, types, hands, buildings, 16, &n)) continue;
+        for (int k = 0; k < n; ++k)
+        {
+            const unsigned int* h = hands + 5*k;
+            if (types[k] != 87 || h[0]) continue;
+            char key[64] = {0};
+            if (buildings[k])
+            {
+                if (ObjectPositionKey(buildings[k], key, sizeof(key), "", 3, 1) &&
+                    orejobs::Remember(g_oreHints, orejobs::Id(h), key)) changed = true;
+                continue;
+            }
+            if (leaving || !budget) continue;
+            const std::string want = orejobs::Missing(g_oreHints, true, types[k], h, false);
+            if (want.empty()) continue;
+            --budget;
+            void* b = ObjectByPositionKey(want.c_str());
+            if (!b || ObjectByPositionKeyVerdict() != kObjKeyFound ||
+                !ObjectPositionKey(b, key, sizeof(key), "", 3, 1) ||
+                !orejobs::Exact(want, key, true)) continue;
+            unsigned int replacement[5];
+            if (ObjectHandIds(b, replacement) && !orejobs::Id(replacement).empty() &&
+                RestoreOreTarget(chars[i], k, h, b))
+            {
+                if (orejobs::Remember(g_oreHints, orejobs::Id(replacement), want)) changed = true;
+                DebugLog("[JOBS] restored mining target " + orejobs::Id(h) + " -> " + orejobs::Id(replacement) + " " + want);
+            }
+        }
+    }
+    g_oreCursor = (g_oreCursor + 1) % count;
+    if (changed && !OwnTextReplace(file, orejobs::Encode(g_oreHints, world)))
+    {
+        g_oreDir.clear();
+        DebugLog("[JOBS] could not save mining target hints");
+    }
+}
 void JobsLeaveSay(const char* where)
 {
     if (JbOnMain() == 0 || EngineWritesBlocked()) return;
     unsigned int uids[coopjobs::kJobsCharsPerPass];
     ::Character* chars[coopjobs::kJobsCharsPerPass];
     const int n = JbOwnChars(uids, chars, coopjobs::kJobsCharsPerPass);
+    GuestOreJobs(chars, n, true);
     int workers = 0, jobs = 0;
     for (int i = 0; i < n; ++i)
     {
@@ -2795,6 +2861,13 @@ static void JobsTick(DWORD now)
         _snprintf_s(h, sizeof(h), _TRUNCATE, "[JOBS] rejoin uid=%u t=%.1f", uids[i], (double)age / 1000.0);
         DebugLog(std::string(h) + w);
     }
+    if (ConfigRole() == kRoleClient && (!g_oreNext || (long)(now - g_oreNext) >= 0))
+    {
+        // StoreLinkWorldId requires the world server welcome. A direct
+        // guest does not need a separate peer transport to be up.
+        g_oreNext = now + 5000;
+        GuestOreJobs(chars, n, false);
+    }
     if (coopjobs::JobsLaterDue(g_jbLaterSaid, age) == 0) return;
     g_jbLaterSaid = 1;
     for (int i = 0; i < n; ++i)
@@ -2849,7 +2922,7 @@ void FarmTick()
     }
     const DWORD now = ::GetTickCount();
     if (::InterlockedCompareExchange64(&g_spFirstRefused, 0, 0) != 0) SpFirstRefusedSay();   /* T-1192 (T1894): the first few said */
-    JobsTick(now);   /* T-1429 (owner 1972) LOG ONLY: the [JOBS] rejoin / later lines */
+    JobsTick(now);   /* [JOBS] diagnostics and guest ore target recovery */
     if (now - g_tickAt < 500)
     {   /* a new worker row: its runner read now rather than at the next round, so its steps are not refused until then */
         if (::InterlockedCompareExchange(&g_spNewDue, 0, 0) != 0 && !EngineWritesBlocked())

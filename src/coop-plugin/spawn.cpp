@@ -18263,6 +18263,30 @@ int StandingJobsRead(::Character* c, int* standing, int* types, unsigned int* ha
     }
     return 1;
 }
+// Main thread. Re-read the slot immediately before rebinding. Change only
+// the existing hand's five identity fields, never its vtable or the job array.
+int RestoreOreTarget(::Character* c, int slot, const unsigned int* expected, void* building)
+{
+    if (!c || !expected || slot < 0 || slot >= 16 || !PlausibleObject(c) || !PlausibleObject(building)) return 0;
+    __try
+    {
+        void* ai = GetCharacterAI(c);
+        if (!PlausibleObject(ai)) return 0;
+        void* ts = *(void**)((char*)ai + 0x20);
+        const char* jobs[16];
+        int count, n, types[16]; unsigned int ids[80];
+        if (!PlausibleObject(ts) || !StandingJobsPod(ts, &count, jobs, types, ids, 16, &n) ||
+            slot >= n || types[slot] != 87 || expected[0] || std::memcmp(ids + 5*slot, expected, 20)) return 0;
+        hand* target = (hand*)(jobs[slot] + 0x10);
+        const hand* live = (const hand*)((const char*)building + 0x58);
+        if (target->asBuilding() || live->type != 0 || live->asBuilding() != building) return 0;
+        std::memcpy(&target->type, &live->type, 20);
+        if (StandingJobBuildingPod(jobs[slot]) == building) return 1;
+        std::memcpy(&target->type, expected, 20);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 0;
+}
 /* T-1429 (owner 1972, LOG ONLY): the selected characters, walked as addOrderSelectedCharacters 0x7F9280 walks them (the walk probe
    P140 reads, Read): PlayerInterface +0x228 non-zero = something selected, +0x240 the bucket array, +0x220 the first index; a node:
    +0 next, a hand at +0x10 whose type (+0x18) 1 is a character. How many were found, -1 on a fault. */

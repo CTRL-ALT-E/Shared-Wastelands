@@ -470,6 +470,7 @@ int OrderListCounts(::Character* c, long long* queued, int* pending, int* standi
 /* T-1429 (owner 1972, LOG ONLY): the standing job list read in place - *standing its count, and for the first n (at most cap, 16)
    each job's TaskType (-1 unread), its target hand's five fields (hands[k*5..]: type, container, containerStamp, index, serial) and
    the building that hand names now (0 = not a building hand, or none). 1 read, 0 not. MAIN THREAD. */
+int RestoreOreTarget(::Character* c, int slot, const unsigned int* expected, void* building);
 int StandingJobsRead(::Character* c, int* standing, int* types, unsigned int* hands, void** buildings, int cap, int* n);
 /* T-1429 (owner 1972, LOG ONLY): the characters selected in the PlayerInterface pi, as the order hook's call walks them (at most cap);
    -1 on a fault. MAIN THREAD. */
