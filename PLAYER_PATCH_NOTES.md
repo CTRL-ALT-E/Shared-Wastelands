@@ -1,5 +1,9 @@
 # Player patch notes
 
+## Local candidate after December 17
+
+- Fixed a case where reloading after two interrupted transfers from different stacks in the same chest could give you extra items. Recovery now checks each stack separately and returns only the missing units when the saved counts match. Verified with automated tests. Same-slot conflicts and changes of chest owner are outside this fix.
+
 ## Taking items together (local test results)
 
 Two local players took iron plates from the same stack while one transfer was delayed. All eight plates were accounted for after recovery and again after retrying. We also saw a late response temporarily put an extra plate in a player's inventory. It disappeared when the games checked the transfer again. If a transfer times out, let both inventories settle before moving the item again.

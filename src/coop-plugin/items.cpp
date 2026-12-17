@@ -1805,7 +1805,7 @@ long long g_zoneLiveAsked = 0, g_zoneLiveUnavailable = 0, g_zonePosUnanswerable 
 long long g_restockLoadWindow = 0, g_boxLoadWindow = 0;
 /* P7v (review-p7p L-5 / H-1). THE STALE-MAP CAUSE GETS ITS OWN COUNTERS. `loadWindow` used to book both a
    world load AND a map that had merely aged out during live play, which is not a load window at all - the
-   same one-name-two-causes shape §6a lesson 1 names. These book the ticks on which the area picture was
+   same one-name-two-causes shape Â§6a lesson 1 names. These book the ticks on which the area picture was
    STALE and the gate therefore took the single-writer routing instead of the holder rule.
    `freshNoAreaRow` is the T234 section D shape, made visible: the PICTURE was fresh - a map had arrived for
    this world and was seconds old - and the area grid still had NO ROW for the point being asked about, so
@@ -1900,7 +1900,7 @@ std::string N(long long v) { char b[32]; _snprintf(b, 31, "%lld", v); b[31] = 0;
 /* PROBE P029: an RVA is unreadable in decimal, and every address in this project's notes is written in hex. */
 std::string ItH(unsigned int v) { char b[24]; _snprintf(b, 23, "0x%X", v); b[23] = 0; return b; }
 /* PROBE P029: the vtable RVA and the RTTI class name as one field pair, so the two log sites cannot drift
-   apart by hand (the repair shape §6a.11 asks for). `vtRva` 0 means the pointer could not be read at all. */
+   apart by hand (the repair shape Â§6a.11 asks for). `vtRva` 0 means the pointer could not be read at all. */
 std::string ItP029Fields(unsigned int vtRva)
 {
 #ifdef SW_DEV_BUILD   /* T-879 G: P029 is a DEV probe - the line's text and its building are the test build's only; the fields are empty in the release build */
@@ -66082,7 +66082,7 @@ void BoxLockNote(const char* p, size_t n, unsigned int fromPeer)
 // I05: read without moving or rewriting any handover lines. Only a clean
 // initial owner apply can account for a held split from the previous session.
 static bool BoxSplitCandidate(::Inventory* inv, const coopbrec::BoxHeader& kh,
-                              const cooppar::ParityBox& a, hovrec::HandLine* line)
+                              const cooppar::ParityBox& a, std::vector<hovrec::HandLine>* receipts)
 {
     if (kh.ownerSlot < 0 || kh.ownerSlot != kh.writerSlot || !coop::OwnOverlayMarkRule()) return false;
     std::string text;
@@ -66090,13 +66090,19 @@ static bool BoxSplitCandidate(::Inventory* inv, const coopbrec::BoxHeader& kh,
     if (!coop::OwnTextRead(hovrec::HandFile(), &text, &missing) || text.empty()) return false;
     std::vector<std::string> lines;
     hovrec::HandSplit(text, &lines, 0);
-    if (!hovrec::SplitClaim(lines, a.key, kh.ownerSlot, kh.writerSlot, coop::OwnOverlayMarkSeq(), line) ||
-        HovLiveNow(HovKey(line->askerSlot, line->reqId, line->holderSlot, line->role))) return false;
-    ItemConfirmMsg cf;
-    if (!HovDecode(*line, &cf) || cf.id != line->reqId) return false;
+    std::vector<hovrec::HandLine> claims;
+    if (!hovrec::SplitClaims(lines, a.key, kh.ownerSlot, kh.writerSlot, coop::OwnOverlayMarkSeq(),
+                             coopbrec::kBlMaxPerSlot, &claims)) return false;
+    std::vector<ItemConfirmMsg> items(claims.size());
+    for (size_t i = 0; i < claims.size(); ++i)
+    {
+        const hovrec::HandLine& line = claims[i];
+        if (HovLiveNow(HovKey(line.askerSlot, line.reqId, line.holderSlot, line.role)) ||
+            !HovDecode(line, &items[i]) || items[i].id != line.reqId) return false;
+    }
     std::vector<cooppar::ParityItem> saved;
     int skipped = 0;
-    return ItParityContents(inv, &saved, &skipped) && !skipped && hovrec::SplitRestored(saved, a.items, *line, cf);
+    return ItParityContents(inv, &saved, &skipped) && !skipped && hovrec::SplitRestored(saved, a.items, claims, items, receipts);
 }
 
 int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std::vector<cooppar::ParityItem>& items, BoxRecW& w, DWORD now)
@@ -66284,8 +66290,8 @@ int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std:
     }
     const int noRebuild = (shop != 0 && ItShopFacadeUpdateSlot(shop) == 0) ? 1 : 0;
     int swapRan = 0, removeFailed = 0;
-    hovrec::HandLine split;
-    const bool restored = plainLoad && BoxSplitCandidate(inv, kh, a, &split);
+    std::vector<hovrec::HandLine> splits;
+    const bool restored = plainLoad && BoxSplitCandidate(inv, kh, a, &splits);
     const int swapped = BoxRecLay(inv, (merging > 0) ? merged : a, &mergePlaced, &swapRan, (merging > 0) ? &removeFailed : 0);
     if (swapped < 0) { ++g_baNoMaker; w.applyState = coopbrec::kBasWait; return 1; }   /* nothing was removed */
     ItBoxTraceLoad("load (this game writes the box)", id, key, kh, trBefore, trRead, trUnread, (merging > 0) ? merged.items : items, (merging > 0) ? 1 : 0, swapped);
@@ -66312,9 +66318,13 @@ int BoxApplyOne(const std::string& id, const coopbrec::BoxHeader& kh, const std:
             {
                 // Use the normal RETURN receipt. A later not-placed verdict
                 // must not rebuild the same units a second time.
-                BoxLedgerServe(key, split.holderSlot, coopret::LedgerId(split.askerSlot, split.reqId),
-                               std::vector<coopbrec::BoxLedgerEntry>(), 1);
-                DebugLog("[ITEMS] I05 restored split on load " + HovWhy(split.askerSlot, split.reqId, split.holderSlot));
+                for (size_t i = 0; i < splits.size(); ++i)
+                {
+                    const hovrec::HandLine& split = splits[i];
+                    BoxLedgerServe(key, split.holderSlot, coopret::LedgerId(split.askerSlot, split.reqId),
+                                   std::vector<coopbrec::BoxLedgerEntry>(), 1);
+                    DebugLog("[ITEMS] I05 restored split on load " + HovWhy(split.askerSlot, split.reqId, split.holderSlot));
+                }
             }
         }
         InvNetHoldEnd(key);   /* the safety net's baseline stays what the other games have: its next visit sends the box's difference */
