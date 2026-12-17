@@ -20122,6 +20122,38 @@ int KeepResetWorld(bool keepBuildings, bool keepDead, bool keepRelations)
                             + (worldreset::ResetIsMirror(names[i]) ? std::string(" (a host game's copies of the world's records)") : std::string());
         }
     }
+    // Read the earlier reset once under the world lock, before creating a stage.
+    // A busy or damaged list is not evidence that all buildings were restored.
+    std::vector<zonekeep::KeptPiece> oldList;
+    std::vector<zonekeep::KeptState> oldState;
+    bool listPresent = false, statePresent = false;
+    if (keepBuildings)
+    {
+        for (size_t i = 0; i < names.size(); ++i)
+        {
+            const std::string base = worldkeep::Lower(names[i]);
+            if (base == zonekeep::kKeptFile) listPresent = true;
+            if (base == zonekeep::kKeptStateFile) statePresent = true;
+        }
+        if (listPresent)
+        {
+            std::string data, reason;
+            const char* failed = 0;
+            if (!KeepReadFile(wd + "\\" + zonekeep::kKeptFile, &data) || !zonekeep::DecodeKept(data, &oldList, &reason))
+                failed = zonekeep::kKeptFile;
+            else if (statePresent && (!KeepReadFile(wd + "\\" + zonekeep::kKeptStateFile, &data)
+                     || !zonekeep::DecodeKeptState(data, oldList.size(), &oldState, &reason)))
+                failed = zonekeep::kKeptStateFile;
+            if (failed)
+            {
+                ::CloseHandle(lock);
+                Log("reset: REFUSED - cannot read " + std::string(failed) + " from the previous reset ("
+                    + (reason.empty() ? std::string("file unavailable") : SanitizeForLog(reason))
+                    + "). Close any program using the file or recover a valid copy before retrying Keep Buildings. No reset was made.");
+                return 6;
+            }
+        }
+    }
     /* the two world.txt texts: the reset world's (its name, a new id, line 3 the earlier ids) and the old world's (only line 1's name changed) */
     const std::string named = resume ? coopworld::WorldTxtRenamed(text, name) : text;
     const std::string oldTxt = coopworld::WorldTxtRenamed(text, oldName);
@@ -20242,45 +20274,22 @@ int KeepResetWorld(bool keepBuildings, bool keepDead, bool keepRelations)
     }
     const size_t freshCount = kept.size();
     std::vector<zonekeep::KeptState> keptState;   /* the reset world's kept-state.txt: the pieces read from the records new, a carried row with only its undone parts */
-    if (keepBuildings)
+    if (listPresent)
     {
-        /* this world was itself a reset that kept the buildings: its rows not laid back yet go on into the new list (zonekeep.h MergeUndone) */
-        const std::string oldListPath = wd + "\\" + zonekeep::kKeptFile, oldStatePath = wd + "\\" + zonekeep::kKeptStateFile;
-        std::string oldListText, oldStateText, mergeWhy;
-        if (KeepExists(oldListPath) && !KeepReadFile(oldListPath, &oldListText))
-        {
-            const DWORD e = ::GetLastError();
-            Log("reset: kept pieces: this world's own " + oldListPath + " (from its earlier reset) could NOT be read (GetLastError=" + N((long long)e)
-                + ") - its rows not laid back yet are NOT carried into the reset world; the file stays with the world as it was");
-        }
-        else if (!oldListText.empty())
-        {
-            std::vector<zonekeep::KeptPiece> oldList;
-            if (!zonekeep::DecodeKept(oldListText, &oldList, &mergeWhy))
-                Log("reset: kept pieces: this world's own " + oldListPath + " (from its earlier reset) is not a list this build reads (" + SanitizeForLog(mergeWhy)
-                    + ") - its rows not laid back yet are NOT carried into the reset world; the file stays with the world as it was");
-            else
-            {
-                std::vector<zonekeep::KeptState> oldState(oldList.size());
-                std::string stateSaid = "its kept-state.txt read";
-                if (!KeepReadFile(oldStatePath, &oldStateText)) stateSaid = "no kept-state.txt read - every row counts as not laid back";
-                else if (!zonekeep::DecodeKeptState(oldStateText, oldList.size(), &oldState, &mergeWhy))
-                    stateSaid = "its kept-state.txt is not one this build reads (" + SanitizeForLog(mergeWhy) + ") - every row counts as not laid back";
-                zonekeep::MergeStats ms;
-                zonekeep::MergeUndone(oldList, oldState, &kept, &keptState, &ms);
-                Log("reset: kept pieces: this world's own kept list from its earlier reset (" + N((long long)oldList.size()) + " row(s); " + stateSaid + "): "
-                    + N((long long)ms.doneDropped) + " laid back and done, " + N((long long)ms.matchedDropped) + " already among the pieces read from the area records ("
-                    + N((long long)ms.itemsMoved) + " of them with box contents not laid back, moved onto that piece), " + N((long long)ms.appended)
-                    + " not laid back yet - carried into the reset world's list with only their undone parts ("
-                    + N((long long)ms.pieceKeptDone) + " whose piece was laid back already - not laid again; " + N((long long)ms.ownerRetake)
-                    + " whose piece is laid again - its owner's game registers it again; " + N((long long)ms.itemsDoneLeft)
-                    + " whose box contents were done - not carried; " + N((long long)ms.ownerOnly) + " carried for the owner's game alone)");
-                Log("reset: kept pieces: box contents of the earlier reset's rows: " + N((long long)ms.itemsLaidUnconfirmed)
-                    + " row(s) whose box contents were laid but never confirmed in an area record - not carried, they MAY BE LOST; "
-                    + N((long long)ms.matchedDropLaid) + " row(s) already among the pieces read whose laid or done box contents are not carried (that piece holds what reached its record); "
-                    + N((long long)ms.matchedItemsKept) + " row(s) already among the pieces read whose box contents not laid back are NOT moved onto it (it holds box contents of its own) - they MAY BE LOST");
-            }
-        }
+        const std::string stateSaid = statePresent ? "its kept-state.txt read" : "no kept-state.txt yet - every row counts as not laid back";
+        zonekeep::MergeStats ms;
+        zonekeep::MergeUndone(oldList, oldState, &kept, &keptState, &ms);
+        Log("reset: kept pieces: this world's own kept list from its earlier reset (" + N((long long)oldList.size()) + " row(s); " + stateSaid + "): "
+            + N((long long)ms.doneDropped) + " laid back and done, " + N((long long)ms.matchedDropped) + " already among the pieces read from the area records ("
+            + N((long long)ms.itemsMoved) + " of them with box contents not laid back, moved onto that piece), " + N((long long)ms.appended)
+            + " not laid back yet - carried into the reset world's list with only their undone parts ("
+            + N((long long)ms.pieceKeptDone) + " whose piece was laid back already - not laid again; " + N((long long)ms.ownerRetake)
+            + " whose piece is laid again - its owner's game registers it again; " + N((long long)ms.itemsDoneLeft)
+            + " whose box contents were done - not carried; " + N((long long)ms.ownerOnly) + " carried for the owner's game alone)");
+        Log("reset: kept pieces: box contents of the earlier reset's rows: " + N((long long)ms.itemsLaidUnconfirmed)
+            + " row(s) whose box contents were laid but never confirmed in an area record - not carried, they MAY BE LOST; "
+            + N((long long)ms.matchedDropLaid) + " row(s) already among the pieces read whose laid or done box contents are not carried (that piece holds what reached its record); "
+            + N((long long)ms.matchedItemsKept) + " row(s) already among the pieces read whose box contents not laid back are NOT moved onto it (it holds box contents of its own) - they MAY BE LOST");
     }
     const std::string keptPath = stage + "\\" + zonekeep::kKeptFile;
     if (keepBuildings)

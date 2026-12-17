@@ -1,5 +1,9 @@
 # Player patch notes
 
+## Separate follow-up after 2026.12.17.2
+
+Keep Buildings now stops before resetting if it cannot read an existing building list from an earlier reset or its recorded progress. This protects property still waiting to load. Close any program holding the file open or recover a valid copy before trying again.
+
 ## Local candidate after December 17
 
 - Fixed a case where reloading after two interrupted transfers from different stacks in the same chest could give you extra items. Recovery now checks each stack separately and returns only the missing units when the saved counts match. Verified with automated tests. Same-slot conflicts and changes of chest owner are outside this fix.
