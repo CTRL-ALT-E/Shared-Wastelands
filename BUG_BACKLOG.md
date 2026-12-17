@@ -179,7 +179,7 @@ To repeat the area fixture, load `tools\vc2010-env.bat` in a Command Prompt with
 
 ## I05 Item loss and duplication
 
-- **Confirmed open P0 on 3360057a:** both players quit during a delayed split chest take. Reload restored the original stack and rebuilt another unit. Four became five. See [in-game evidence](TEST_VALIDATION.md) and the failing standalone test in tools/test_interrupted_box.cpp.
+- **Same-owner split restart verified locally on c3ce6f62.** On 3360057a the chest restored a split and recovery returned it again. Four became five. Replaying the preserved failure now keeps four through reload and retry. See [in-game evidence](TEST_VALIDATION.md) and tools/test_interrupted_box.cpp. Concurrent transfers and changes of writer remain open.
 
 - **Local follow-up (3360057):** reproduced immediate loss of a lower-numbered return receipt when a full ledger was written. The scoped replay regression now passes. The broader report remains open for interrupted transfers across writer changes and late retries beyond the bounded history. See [validation](TEST_VALIDATION.md).
 

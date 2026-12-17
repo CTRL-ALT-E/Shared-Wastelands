@@ -1,10 +1,10 @@
 # Player patch notes
 
-## Known issue with shared chests (local test build)
+## Shared chests after a restart (local test build)
 
-We found a duplication when both players quit during a chest transfer and restarted the world. Four iron plates became five. Until this is fixed, let transfers finish and check that both players see the same chest count before quitting together.
+Fixed a case where taking part of a stack and quitting together mid-transfer could create an extra item on reload. The game now checks whether the chest already put the missing items back before returning them again.
 
-In the same test, a rejected transfer and a guest disconnect with the host still online both recovered correctly. Retrying moved one plate each time.
+We replayed the same interrupted save in two local games. All four iron plates were accounted for, two in the chest and two with the guest. Trying again moved exactly one plate. This check covered a chest that stayed with the same owner. We still need to test a change of owner and a session between two Steam accounts.
 
 ## Interrupted chest transfers (draft)
 
