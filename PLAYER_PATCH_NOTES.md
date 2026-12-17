@@ -1,5 +1,11 @@
 # Player patch notes
 
+## Taking items together (local test results)
+
+Two local players took iron plates from the same stack while one transfer was delayed. All eight plates were accounted for after recovery and again after retrying. We also saw a late response temporarily put an extra plate in a player's inventory. It disappeared when the games checked the transfer again. If a transfer times out, let both inventories settle before moving the item again.
+
+These are test results for the existing build. Changing which player manages the chest during recovery passed automated checks only.
+
 ## Shared chests after a restart (local test build)
 
 Fixed a case where taking part of a stack and quitting together mid-transfer could create an extra item on reload. The game now checks whether the chest already put the missing items back before returning them again.
