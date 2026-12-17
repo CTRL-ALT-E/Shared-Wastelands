@@ -1,8 +1,28 @@
 # Windows test validation
 
+## I05 split chest transfer in Kenshi - December 16, 2026
+
+**Full restart failed.** ZIP 3360057a (hash and package ID below) was extracted and verified on both isolated Kenshi 1.0.68 copies. The two games used the same throwaway Hub world, separate profiles, loopback only and relaybridge=off. One initial pair, one guest-only relaunch, one full restart, five game processes total. Each showed Steam dll error once. No firewall prompt observed. All five completed menu exits and both server stops drained. No rebuilt runtime or deployment to the installed game.
+
+Host seeded exactly four iron plates (42159-gamedata.base) in a General Storage Chest. Opened the loot UI and used the split-take handler for one plate at backpack_content 3,0. Compared both boxinfo readings and the guest inventory window.
+
+| Scenario | Chest | Guest | Result |
+| --- | ---: | ---: | --- |
+| Refuse next ITEM_CONFIRM on guest | 4 | 0 | Returned to original stack, both handover lists clear |
+| Retry | 3 | 1 | Passed |
+| Host delays confirmation 30 s, guest exits before receipt and rejoins | 3 | 1 | Passed. Host held one unit while away, then returned it once |
+| Retry after rejoin | 2 | 2 | Passed |
+| Delay again, quit both before confirmation, drain server and reload both | 3 | 2 | **Failed. Five plates, both handover lists clear** |
+
+**Evidence.** At host log time 339.603 the box went from two plates to one, and the host recorded a held transfer. At 340.715 and 340.739 the save journal warned that the change was not stored and could not be attributed to a local character. Exit completed at 341.620. Preserved the stopped world, profile data and saves before reload. At 49.220 on restart, generation 11 restored a plate to the stack. At 60.984 the receiver's not-placed verdict led to HovRebuild adding a second replacement at 7,0. The guest applied generation 13. Both sides still showed three in storage after settlement, and the guest visibly held two individual plates. Local evidence under ignored build/i05-lab (pending snapshot, Host-1, Host-2, Client-2before, Client-1, Client-2 and server logs).
+
+**Scope.** The host remained the chest writer. This exercised local rollback and held-line reconstruction, not an ownership change and a lost RETURN answer with 64 existing receipts. The available confirmation delay/refusal commands target ITEM_CONFIRM. They do not fill the return ledger or suppress just the RETURN acknowledgment. The earlier full-ledger fix therefore remains verified by native fixtures only.
+
+**Next checkpoint.** Compile and run tools/test_interrupted_box.cpp as described in its header. On 3360057 three controls pass and the interrupted split fails (4 becomes 5, exit 1). In items.cpp HovLiveCopy uses HovItemIs with exact quantity. A one-unit request does not match a restored two-unit stack. With no exact match elsewhere or return receipt, handrec.h HolderAction permits reconstruction. Do not just accept a larger stack. The same two-unit stack could be the remainder after a stored debit from three. Distinguish these cases using durable evidence of the debit, then rerun both controls and the pending-world restart. Preserve the original snapshot.
+
 ## I05 interrupted chest return - December 16, 2026
 
-**Confirmed decision error, corrected in 3360057.** The in-game outpost pass below predates this fix. No item duplication was induced in Kenshi. The regression uses production return encoding, decoding, holder decision, ledger writing, serialization and reload. It counts requests to place an item, without creating an engine item.
+**Confirmed decision error, corrected in 3360057.** The in-game outpost pass below predates this fix. This earlier regression covers a different return path from the full restart failure above. The regression uses production return encoding, decoding, holder decision, ledger writing, serialization and reload. It counts requests to place an item, without creating an engine item.
 
 1. Populate holder 0's 64 receipt slots with older requests from player 2. Send a new return from player 1. Its ID sorts lower because the player number occupies higher bits than the request counter. Previously the capacity limit discarded this new ID in the same write, even though the item was accepted.
 2. Drop the success response, reload the written ledger and replay the same message twice. The original code requested another placement. A second failing fixture included an adjacent return and a clock-based change in the same write. Both failed with the lost-DONE assertion.
@@ -13,7 +33,7 @@
 **Windows validation.** v100 x64 native suite: 2,423 tests, 0 failures, 2 existing skips (external squad evidence and optional report unpacker unavailable). Both the single-return and batched focused tests passed. All 863 address rows carried signatures. The unchanged-input stamp reused the previous proof. RVA scan: 572 files, zero unexpected matches, zero stale exceptions. Layout, plugin link, 174 MyGUI imports, loader, server and installer gates passed. A fresh extraction of the 17-file mod payload passed check_friend_build.py.
 
 - Local ZIP `build/package/i05-return-local-3360057a.zip`, SHA-256 `9224879a7460101c4c1d86ccb0ec857dd362fc44556ab433f81c61b851826589`.
-- Package ID `6ac07d607814f0c27a859468806b5088d19390a9d9dcd726e1050aac7b968a63`. QuickCheck ran the extracted server from the local lab. Both loopback-only starts, refusal cases, corrected retry, guest rejoin, permissive order and clean shutdown passed. Only the QuickCheck server was updated. For future game tests stage and verify this complete package on both copies. No game or Steam claim for this ZIP.
+- Package ID `6ac07d607814f0c27a859468806b5088d19390a9d9dcd726e1050aac7b968a63`. QuickCheck ran the extracted server from the local lab. Both loopback-only starts, refusal cases, corrected retry, guest rejoin, permissive order and clean shutdown passed. Only the QuickCheck server was updated. For future game tests stage and verify this complete package on both copies. The subsequent in-game checks are recorded above.
 
 ## Outpost restart and guest rejoin - December 16, 2026
 

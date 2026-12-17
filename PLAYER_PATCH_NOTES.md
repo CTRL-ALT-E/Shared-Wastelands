@@ -1,8 +1,14 @@
 # Player patch notes
 
+## Known issue with shared chests (local test build)
+
+We found a duplication when both players quit during a chest transfer and restarted the world. Four iron plates became five. Until this is fixed, let transfers finish and check that both players see the same chest count before quitting together.
+
+In the same test, a rejected transfer and a guest disconnect with the host still online both recovered correctly. Retrying moved one plate each time.
+
 ## Interrupted chest transfers (draft)
 
-Fixed a case where a full chest history could forget a newly returned item immediately. If the confirmation went missing, a retry could ask the game to put the same item back twice. The local regression now counts one placement across three attempts. An interrupted transfer still needs checking in a live game.
+Fixed a case where a full chest history could forget a newly returned item immediately. If the confirmation went missing, a retry could ask the game to put the same item back twice. The local regression now counts one placement across three attempts. The full-history case still needs an in-game check when responsibility for the chest changes players.
 
 ## Shared outpost checks - December 16, 2026 (draft)
 
