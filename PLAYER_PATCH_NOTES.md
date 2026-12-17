@@ -3,6 +3,7 @@
 ## Local candidate after December 17
 
 - Fixed a case where reloading after two interrupted transfers from different stacks in the same chest could give you extra items. Recovery now checks each stack separately and returns only the missing units when the saved counts match. Verified with automated tests. Same-slot conflicts and changes of chest owner are outside this fix.
+- Fixed a case where using Keep Buildings again before a purchased city house had loaded could turn the house and its furniture into a player outpost. The server now respects the previous reset's outpost list when it can read it. This does not restore property already missing from a save.
 
 ## Taking items together (local test results)
 

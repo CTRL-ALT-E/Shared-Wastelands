@@ -20240,6 +20240,7 @@ int KeepResetWorld(bool keepBuildings, bool keepDead, bool keepRelations)
         if (!ok) { ::CloseHandle(lock); Log("reset: FAILED - " + w + failTail); return 1; }
         ++copied;
     }
+    const size_t freshCount = kept.size();
     std::vector<zonekeep::KeptState> keptState;   /* the reset world's kept-state.txt: the pieces read from the records new, a carried row with only its undone parts */
     if (keepBuildings)
     {
@@ -20301,6 +20302,7 @@ int KeepResetWorld(bool keepBuildings, bool keepDead, bool keepRelations)
                against them, and each carries on the keys it named that are still kept pieces no outpost took (townkeep.h CarryKeptKeys) */
             std::vector<townkeep::TownRow> oldKeptTowns;
             std::string ot, owhy;
+            size_t inferCount = kept.size();
             const std::string oldKeptTownsPath = wd + "\\" + townkeep::kKeptTownsFile;
             if (KeepExists(oldKeptTownsPath) && !KeepReadFile(oldKeptTownsPath, &ot))
             {
@@ -20311,6 +20313,7 @@ int KeepResetWorld(bool keepBuildings, bool keepDead, bool keepRelations)
             else if (!ot.empty() && !townkeep::DecodeTownsFile(ot, townkeep::kKeptTownsHeader, true, &oldKeptTowns, &owhy))
                 Log("reset: outposts: this world's own " + oldKeptTownsPath + " (from its earlier reset) is not a list this build reads (" + SanitizeForLog(owhy)
                     + ") - the outposts it carried are not carried on");
+            else if (!ot.empty()) inferCount = freshCount; // Valid previous list, including an empty list.
             int saidAdded = 0;
             said = townkeep::SaidWithCarried(said, oldKeptTowns, &saidAdded);
             int withTown = 0;
@@ -20324,9 +20327,9 @@ int KeepResetWorld(bool keepBuildings, bool keepDead, bool keepRelations)
                read from the area records above) gets neither (townkeep.h WorldTownsOf, NearOutpostsTake, OutpostsFromPieces) */
             const std::set<std::string> worldTowns = townkeep::WorldTownsOf(keptTotal.worldTowns, said);
             townkeep::NearStats tnear;
-            townkeep::NearOutpostsTake(said, kept, worldTowns, &keptTowns, &tnear);
+            townkeep::NearOutpostsTake(said, kept, worldTowns, &keptTowns, &tnear, inferCount);
             townkeep::MadeStats tmade;
-            townkeep::OutpostsFromPieces(said, kept, worldTowns, tnear.overKeys, &keptTowns, &tmade);
+            townkeep::OutpostsFromPieces(said, kept, worldTowns, tnear.overKeys, &keptTowns, &tmade, inferCount);
             Log("reset: outposts: kept pieces no key named: " + N((long long)tnear.took) + " taken by their owner's nearest said outpost within "
                 + N((long long)townkeep::kOutpostTakeRadius) + " units of its centre (" + N((long long)tnear.rows) + " such outpost(s) carried for them alone; "
                 + N((long long)tnear.over) + " past that outpost's " + N((long long)townkeep::kMaxTownKeys) + " keys left to the outposts made); "

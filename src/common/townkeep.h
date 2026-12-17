@@ -961,8 +961,11 @@ struct NearStats
    the last say, or one an older reset gave a world town's outpost). A said outpost not in out (no kept piece went to it by key) is
    added to out, with no keys of its own, when it takes a piece here. Another owner's piece and a piece in a world town (InWorldTown)
    are never taken; a piece past its outpost's kMaxTownKeys is left to OutpostsFromPieces (st->overKeys). */
+// MergeUndone appends unfinished rows without their original town handles.
+// When the previous outpost list was read, explicit keys already handled those
+// rows. Only fresh area evidence can justify a new distance-based assignment.
 inline void NearOutpostsTake(const std::vector<TownRow>& said, const std::vector<zonekeep::KeptPiece>& pieces, const std::set<std::string>& worldTowns,
-                             std::vector<TownRow>* out, NearStats* st)
+                             std::vector<TownRow>* out, NearStats* st, size_t freshCount = (size_t)-1)
 {
     *st = NearStats();
     std::set<std::string> taken = OutpostKeys(*out);
@@ -980,7 +983,7 @@ inline void NearOutpostsTake(const std::vector<TownRow>& said, const std::vector
         }
     }
     std::set<size_t> grown;
-    for (size_t p = 0; p < pieces.size(); ++p)
+    for (size_t p = 0; p < pieces.size() && p < freshCount; ++p)
     {
         const zonekeep::KeptPiece& k = pieces[p];
         if (k.ownerSlot < 0 || taken.count(k.key) != 0 || !keptwire::TextOk(k.key, keptwire::kKeyMax, false)) continue;
@@ -1041,14 +1044,14 @@ struct MadeGroup
    out in a line is one group whatever order its pieces come in. Each group gives one outpost added to out per kMaxTownKeys of its
    pieces (in key order): its owner, no name, no handle, the mean of those pieces' positions as its centre, their keys sorted. */
 inline void OutpostsFromPieces(const std::vector<TownRow>& said, const std::vector<zonekeep::KeptPiece>& pieces, const std::set<std::string>& worldTowns,
-                               const std::set<std::string>& nearLeft, std::vector<TownRow>* out, MadeStats* st)
+                               const std::set<std::string>& nearLeft, std::vector<TownRow>* out, MadeStats* st, size_t freshCount = (size_t)-1)
 {
     *st = MadeStats();
     const std::set<std::string> taken = OutpostKeys(*out);
     const std::map<std::string, size_t> byKey = PieceIndex(pieces);
     std::vector<size_t> withTown, noTown;
     std::set<std::string> seen;
-    for (size_t p = 0; p < pieces.size(); ++p)
+    for (size_t p = 0; p < pieces.size() && p < freshCount; ++p)
     {
         const zonekeep::KeptPiece& k = pieces[p];
         if (k.ownerSlot < 0 || taken.count(k.key) != 0) continue;
